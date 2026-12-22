@@ -1,3 +1,4 @@
+import asyncio
 import os
 
 os.environ.update(
@@ -19,6 +20,8 @@ from types import SimpleNamespace
 import httpx
 import jwt
 import pytest
+from alembic import command
+from alembic.config import Config
 from cryptography.hazmat.primitives.asymmetric import ec
 from sqlalchemy import text
 
@@ -66,9 +69,13 @@ def make_token(
 @pytest.fixture(scope="session")
 async def engine():
     engine = get_engine()
+    # The schema is wiped below, so never run against anything but a test database.
+    assert "test" in (engine.url.database or ""), "TEST_DATABASE_URL must name a test database"
     async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all)
-        await conn.run_sync(Base.metadata.create_all)
+        await conn.execute(text("DROP SCHEMA public CASCADE"))
+        await conn.execute(text("CREATE SCHEMA public"))
+    # Migrations rather than create_all, so triggers are tested too.
+    await asyncio.to_thread(command.upgrade, Config("alembic.ini"), "head")
     yield engine
     await engine.dispose()
 

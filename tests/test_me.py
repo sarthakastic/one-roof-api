@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 
 import jwt
@@ -7,6 +8,7 @@ from sqlalchemy import func, select
 from app.core import security
 from app.core.db import get_sessionmaker
 from app.modules.users.models import User, UserIntegration
+from app.modules.users.service import provision_user
 from tests.conftest import make_token
 
 
@@ -95,3 +97,23 @@ async def test_patch_me_validates_name(client):
     for name in ["", "x" * 51]:
         r = await client.patch("/me", json={"name": name}, headers=auth(token))
         assert r.status_code == 422, name
+
+
+async def test_first_requests_at_the_same_time_create_one_user(engine):
+    """The first page after login calls several endpoints at once."""
+    rounds, parallel = 60, 6  # the race is narrow, so give it many chances
+    sessions = [get_sessionmaker()() for _ in range(parallel)]
+    try:
+        for i in range(rounds):
+            # Connect first, so the calls below really do overlap.
+            await asyncio.gather(*(db.execute(select(1)) for db in sessions))
+            user_id, phone = uuid.uuid4(), f"+9198000000{i:02d}"
+            # Let every call finish, so a failure can't leave a transaction open.
+            results = await asyncio.gather(
+                *(provision_user(db, user_id, phone) for db in sessions), return_exceptions=True
+            )
+            assert [r for r in results if isinstance(r, BaseException)] == []
+    finally:
+        for db in sessions:
+            await db.close()
+    assert await count(User) == await count(UserIntegration) == rounds

@@ -9,6 +9,7 @@ from app.core.deps import DbSession
 from app.modules.auth_hooks.router import router as auth_hooks_router
 from app.modules.users.router import router as users_router
 from app.modules.whatsapp.router import router as whatsapp_router
+from app.modules.workspaces.router import router as workspaces_router
 
 logging.basicConfig(level=logging.INFO)
 
@@ -29,6 +30,7 @@ def create_app() -> FastAPI:
         return {"status": "ok"}
 
     app.include_router(users_router)
+    app.include_router(workspaces_router)
     app.include_router(auth_hooks_router)
     app.include_router(whatsapp_router)
     return app

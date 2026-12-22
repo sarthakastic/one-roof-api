@@ -1,8 +1,7 @@
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.users.models import IntegrationProvider, User, UserIntegration
@@ -19,16 +18,16 @@ async def provision_user(db: AsyncSession, user_id: uuid.UUID, phone: str) -> Us
     """
     now = datetime.now(timezone.utc)
     user = await db.get(User, user_id)
+    if user is None:
+        # The first page after login sends several requests at once. Let one create the user
+        # while the others wait, then look again.
+        await db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(str(user_id), 0))))
+        user = await db.get(User, user_id)
 
     if user is None:
-        await db.execute(
-            insert(User)
-            .values(id=user_id, phone=phone, phone_verified_at=now, last_seen_at=now)
-            .on_conflict_do_nothing(index_elements=[User.id])
-        )
+        user = User(id=user_id, phone=phone, phone_verified_at=now, last_seen_at=now)
+        db.add(user)
         await db.flush()
-        user = await db.get(User, user_id)
-        assert user is not None
     else:
         if user.phone != phone:
             user.phone = phone
