@@ -50,3 +50,14 @@ async def get_current_user(
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+async def get_optional_user(
+    db: DbSession,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+) -> User | None:
+    """For pages that also work logged out. A bad token is still rejected."""
+    return await get_current_user(db, credentials) if credentials else None
+
+
+OptionalUser = Annotated[User | None, Depends(get_optional_user)]

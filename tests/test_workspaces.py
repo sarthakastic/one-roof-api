@@ -7,67 +7,13 @@ from sqlalchemy.exc import DBAPIError
 
 from app.core.db import get_sessionmaker
 from app.modules.activity.models import ActivityLog
-from app.modules.users.models import User
 from app.modules.workspaces.models import Workspace, WorkspaceMember
-from app.modules.workspaces.service import add_member, lock_workspace
-from tests.conftest import make_token
-
-FLAT = {
-    "name": "Sunrise 402",
-    "property_type": "apartment",
-    "city": "Bengaluru",
-    "resident_count": 3,
-    "address": "12 MG Road",
-}
-
-
-class Person:
-    """A logged-in user with shortcuts for calling the API."""
-
-    def __init__(self, client, user_id: uuid.UUID, phone: str):
-        self.client, self.id, self.phone = client, str(user_id), phone
-        self.headers = {"Authorization": f"Bearer {make_token(user_id, phone)}"}
-
-    async def call(self, method: str, path: str, expect: int = 200, **kwargs):
-        r = await self.client.request(method, path, headers=self.headers, **kwargs)
-        assert r.status_code == expect, r.text
-        return r.json() if r.content else None
-
-
-@pytest.fixture
-def person(client):
-    count = 0
-
-    async def make(name: str) -> Person:
-        nonlocal count
-        count += 1
-        p = Person(client, uuid.uuid4(), f"9198123456{count:02d}")
-        await p.call("PATCH", "/me", json={"name": name})
-        return p
-
-    return make
-
-
-async def join(flat_id: str, *people: Person) -> None:
-    for p in people:
-        async with get_sessionmaker()() as db:
-            workspace = await lock_workspace(db, uuid.UUID(flat_id))
-            await add_member(db, workspace, await db.get_one(User, uuid.UUID(p.id)))
-            await db.commit()
+from tests.conftest import FLAT, Person, join
 
 
 async def actions(p: Person, flat_id: str) -> list[str]:
     page = await p.call("GET", f"/workspaces/{flat_id}/history")
     return [i["action"] for i in page["items"]]
-
-
-@pytest.fixture
-async def flat(person):
-    """A flat with an admin (Asha) and a member (Rahul)."""
-    asha, rahul = await person("Asha"), await person("Rahul")
-    created = await asha.call("POST", "/workspaces", 201, json=FLAT)
-    await join(created["id"], rahul)
-    return created["id"], asha, rahul
 
 
 async def test_create_makes_creator_admin(person):

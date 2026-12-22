@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.activity.service import display_name, list_activity, log_activity
+from app.modules.invites.links import cancel_active_invite
 from app.modules.users.models import User
 from app.modules.workspaces.models import LeftReason, MemberRole, Workspace, WorkspaceMember
 from app.modules.workspaces.schemas import (
@@ -286,8 +287,14 @@ async def end_stay(
             member_id=str(member_id),
             member_name=display_name(member),
         )
+        # They may have the link, and could use it to come straight back.
+        if await cancel_active_invite(db, workspace_id, now):
+            log_activity(
+                db, workspace_id=workspace_id, actor=user, action="invite.cancelled", at=now
+            )
     if is_last_person:
         workspace.archived_at = now
+        await cancel_active_invite(db, workspace_id, now)
         # Flush so the "left" entry gets the earlier id.
         await db.flush()
         log_activity(db, workspace_id=workspace_id, actor=user, action="workspace.archived", at=now)

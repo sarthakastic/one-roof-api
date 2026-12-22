@@ -6,7 +6,9 @@ from sqlalchemy import text
 
 from app.core.config import get_settings
 from app.core.deps import DbSession
+from app.core.errors import UnhandledErrorMiddleware
 from app.modules.auth_hooks.router import router as auth_hooks_router
+from app.modules.invites.router import router as invites_router
 from app.modules.users.router import router as users_router
 from app.modules.whatsapp.router import router as whatsapp_router
 from app.modules.workspaces.router import router as workspaces_router
@@ -16,6 +18,8 @@ logging.basicConfig(level=logging.INFO)
 
 def create_app() -> FastAPI:
     app = FastAPI(title="FlatOps API", version="0.1.0")
+    # The last one added runs outermost, so CORS headers also reach error responses.
+    app.add_middleware(UnhandledErrorMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=get_settings().cors_origins,
@@ -31,6 +35,7 @@ def create_app() -> FastAPI:
 
     app.include_router(users_router)
     app.include_router(workspaces_router)
+    app.include_router(invites_router)
     app.include_router(auth_hooks_router)
     app.include_router(whatsapp_router)
     return app
