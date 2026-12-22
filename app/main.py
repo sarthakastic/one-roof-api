@@ -1,0 +1,37 @@
+import logging
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
+
+from app.core.config import get_settings
+from app.core.deps import DbSession
+from app.modules.auth_hooks.router import router as auth_hooks_router
+from app.modules.users.router import router as users_router
+from app.modules.whatsapp.router import router as whatsapp_router
+
+logging.basicConfig(level=logging.INFO)
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(title="FlatOps API", version="0.1.0")
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=get_settings().cors_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    @app.get("/health", tags=["meta"])
+    async def health(db: DbSession) -> dict[str, str]:
+        await db.execute(text("select 1"))
+        return {"status": "ok"}
+
+    app.include_router(users_router)
+    app.include_router(auth_hooks_router)
+    app.include_router(whatsapp_router)
+    return app
+
+
+app = create_app()
