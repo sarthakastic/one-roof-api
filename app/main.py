@@ -7,6 +7,7 @@ from sqlalchemy import text
 from app.core.config import get_settings
 from app.core.deps import DbSession
 from app.core.errors import UnhandledErrorMiddleware
+from app.core.rate_limit import RateLimitMiddleware
 from app.modules.ai.router import router as ai_router
 from app.modules.auth_hooks.router import router as auth_hooks_router
 from app.modules.availability.router import router as availability_router
@@ -23,12 +24,23 @@ logging.basicConfig(level=logging.INFO)
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="One Roof API", version="0.1.0")
+    settings = get_settings()
+    app = FastAPI(
+        title="One Roof API",
+        version="0.1.0",
+        # Without the schema, /docs and /redoc are off too.
+        openapi_url="/openapi.json" if settings.show_api_docs else None,
+    )
     # The last one added runs outermost, so CORS headers also reach error responses.
     app.add_middleware(UnhandledErrorMiddleware)
     app.add_middleware(
+        RateLimitMiddleware,
+        per_minute=settings.requests_per_minute,
+        ip_header=settings.client_ip_header,
+    )
+    app.add_middleware(
         CORSMiddleware,
-        allow_origins=get_settings().cors_origins,
+        allow_origins=settings.cors_origins,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],

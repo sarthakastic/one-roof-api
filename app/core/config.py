@@ -34,6 +34,16 @@ class Settings(BaseSettings):
     ai_assistant_daily_limit: int = 40
     ai_voice_daily_limit: int = 40
 
+    # Only used to remove someone's login when they delete their account.
+    supabase_secret_key: str = ""
+
+    # The interactive docs at /docs. Keep off in production.
+    show_api_docs: bool = False
+    # Per address, across the whole API. Flatmates on one wifi share an address.
+    requests_per_minute: int = 300
+    # Behind a proxy, the header it sets to the visitor's address. Must be one visitors can't fake.
+    client_ip_header: str = ""
+
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:3000"]
     allowed_country_codes: Annotated[list[str], NoDecode] = ["+91"]
 

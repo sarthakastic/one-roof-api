@@ -258,6 +258,14 @@ async def end_stay(
     db: AsyncSession, workspace_id: uuid.UUID, user: User, member_id: uuid.UUID
 ) -> None:
     """Leave the flat, or remove someone else from it."""
+    await end_stay_uncommitted(db, workspace_id, user, member_id)
+    await db.commit()
+
+
+async def end_stay_uncommitted(
+    db: AsyncSession, workspace_id: uuid.UUID, user: User, member_id: uuid.UUID
+) -> None:
+    """The same, as part of a bigger change. The caller commits."""
     workspace = await lock_workspace(db, workspace_id)
     leaving = member_id == user.id
     await require_member(db, workspace_id, user, admin=not leaving)
@@ -267,7 +275,7 @@ async def end_stay(
 
     if not is_last_person and not _has_other_admin(stays, member_id):
         raise HTTPException(
-            status.HTTP_409_CONFLICT, "Make someone else an admin before you leave"
+            status.HTTP_409_CONFLICT, f"Make someone else an admin of {workspace.name} before you leave"
         )
 
     now = datetime.now(timezone.utc)
@@ -348,7 +356,6 @@ async def end_stay(
         # Flush so the "left" entry gets the earlier id.
         await db.flush()
         log_activity(db, workspace_id=workspace_id, actor=user, action="workspace.archived", at=now)
-    await db.commit()
 
 
 def _find_member(stays: list[WorkspaceMember], user_id: uuid.UUID) -> WorkspaceMember:

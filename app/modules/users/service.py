@@ -10,6 +10,10 @@ from app.modules.users.schemas import MeResponse, MeUpdate, WhatsAppStatus
 LAST_SEEN_THROTTLE = timedelta(minutes=5)
 
 
+class AccountDeletedError(Exception):
+    """The login token outlived the account it belongs to."""
+
+
 async def provision_user(
     db: AsyncSession, user_id: uuid.UUID, *, phone: str | None = None, email: str | None = None
 ) -> User:
@@ -25,6 +29,9 @@ async def provision_user(
         # while the others wait, then look again.
         await db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(str(user_id), 0))))
         user = await db.get(User, user_id)
+
+    if user is not None and user.deleted_at is not None:
+        raise AccountDeletedError
 
     if user is None:
         user = User(id=user_id, last_seen_at=now)

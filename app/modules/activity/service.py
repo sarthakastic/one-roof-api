@@ -10,6 +10,8 @@ from app.modules.users.models import User
 
 
 def display_name(user: User) -> str:
+    if user.deleted_at is not None:
+        return "Former flatmate"
     return user.name or "Someone"
 
 

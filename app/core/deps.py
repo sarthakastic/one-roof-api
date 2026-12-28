@@ -9,7 +9,7 @@ from app.core.db import get_db
 from app.core.phone import normalize_e164
 from app.core.security import AuthUnavailableError, InvalidTokenError, verify_supabase_jwt
 from app.modules.users.models import User
-from app.modules.users.service import provision_user
+from app.modules.users.service import AccountDeletedError, provision_user
 
 bearer = HTTPBearer(auto_error=False)
 
@@ -49,7 +49,10 @@ async def get_current_user(
     if not phone and not email:
         raise _unauthorized("Token has no verified phone or email")
 
-    return await provision_user(db, user_id, phone=phone, email=email)
+    try:
+        return await provision_user(db, user_id, phone=phone, email=email)
+    except AccountDeletedError:
+        raise _unauthorized("This account was deleted")
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]

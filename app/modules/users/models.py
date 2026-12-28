@@ -22,6 +22,8 @@ class User(TimestampMixin, Base):
     name: Mapped[str | None] = mapped_column(String(50))
     avatar_url: Mapped[str | None] = mapped_column(Text)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Personal details are gone, but the row stays because the flats' history points to it.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     integrations: Mapped[list["UserIntegration"]] = relationship(
         back_populates="user", cascade="all, delete-orphan", lazy="selectin"
