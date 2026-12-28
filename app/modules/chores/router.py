@@ -1,8 +1,9 @@
 import uuid
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Depends, status
 
 from app.core.deps import CurrentUser, DbSession
+from app.modules.activity.limits import limit_changes
 from app.modules.chores import service
 from app.modules.chores.schemas import (
     ChoreBoard,
@@ -13,7 +14,7 @@ from app.modules.chores.schemas import (
     TurnUpdate,
 )
 
-router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["chores"])
+router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["chores"], dependencies=[Depends(limit_changes)])
 
 
 @router.get("/chores")

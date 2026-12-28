@@ -1,13 +1,14 @@
 import uuid
 from datetime import date
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Depends, status
 
 from app.core.deps import CurrentUser, DbSession
+from app.modules.activity.limits import limit_changes
 from app.modules.calendar import service
 from app.modules.calendar.schemas import Calendar, EventInput, EventResponse
 
-router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["calendar"])
+router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["calendar"], dependencies=[Depends(limit_changes)])
 
 
 @router.get("/calendar")

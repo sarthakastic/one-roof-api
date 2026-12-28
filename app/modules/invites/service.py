@@ -1,3 +1,4 @@
+import re
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -67,12 +68,13 @@ async def cancel_invite(db: AsyncSession, workspace_id: uuid.UUID, user: User) -
 
 
 async def _find(db: AsyncSession, code: str) -> WorkspaceInvite:
-    invite = await db.scalar(
+    # What token_urlsafe makes. Anything else can't be one of ours.
+    invite = re.fullmatch(r"[A-Za-z0-9_-]{1,64}", code) and await db.scalar(
         select(WorkspaceInvite)
         .where(WorkspaceInvite.code == code)
         .execution_options(populate_existing=True)
     )
-    if invite is None:
+    if not invite:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "This invite link isn't valid")
     return invite
 

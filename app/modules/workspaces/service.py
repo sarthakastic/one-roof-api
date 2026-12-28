@@ -26,6 +26,11 @@ from app.modules.workspaces.schemas import (
 )
 
 
+# Far more than anyone needs. They stop one account from filling the database.
+MAX_FLATS = 10
+MAX_PEOPLE = 50
+
+
 def _not_found() -> HTTPException:
     return HTTPException(status.HTTP_404_NOT_FOUND, "Flat not found")
 
@@ -87,6 +92,17 @@ async def _active_stays(db: AsyncSession, workspace_id: uuid.UUID) -> list[Works
 
 
 async def create_workspace(db: AsyncSession, user: User, data: WorkspaceCreate) -> WorkspaceDetail:
+    # One at a time, so several requests at once can't slip past the limit.
+    await db.execute(select(User.id).where(User.id == user.id).with_for_update())
+    flats = await db.scalar(
+        select(func.count()).where(
+            WorkspaceMember.user_id == user.id, WorkspaceMember.left_at.is_(None)
+        )
+    )
+    if flats >= MAX_FLATS:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, f"You can be in up to {MAX_FLATS} flats. Leave one first."
+        )
     now = datetime.now(timezone.utc)
     workspace = Workspace(**data.model_dump(), created_by=user.id)
     db.add(workspace)
@@ -218,6 +234,8 @@ async def add_member(db: AsyncSession, workspace: Workspace, user: User) -> Work
     stay = await latest_stay(db, workspace.id, user.id)
     if stay is not None and stay.left_at is None:
         return stay
+    if len(await _active_stays(db, workspace.id)) >= MAX_PEOPLE:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This flat is full")
     now = datetime.now(timezone.utc)
     stay = WorkspaceMember(
         workspace_id=workspace.id, user_id=user.id, role=MemberRole.member, joined_at=now

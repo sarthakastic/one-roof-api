@@ -15,14 +15,16 @@ _sessionmaker: async_sessionmaker[AsyncSession] | None = None
 
 
 def build_engine(url: str) -> AsyncEngine:
+    # hide_parameters keeps what people typed out of error messages.
     if make_url(url).port != TRANSACTION_POOLER_PORT:
-        return create_async_engine(url, pool_pre_ping=True)
+        return create_async_engine(url, pool_pre_ping=True, hide_parameters=True)
     # The pooler already keeps connections open, so this process keeps none. Prepared statements
     # can't be reused, because the next transaction may run on another connection. The ones a
     # transaction does make need unique names, so they don't clash with someone else's.
     return create_async_engine(
         url,
         poolclass=NullPool,
+        hide_parameters=True,
         connect_args={
             "statement_cache_size": 0,
             "prepared_statement_cache_size": 0,

@@ -139,7 +139,7 @@ class _Range(BaseModel):
 
     @model_validator(mode="after")
     def check(self) -> "_Range":
-        if not self.start_date <= self.end_date <= self.start_date + dt.timedelta(days=MAX_DAYS):
+        if not dt.timedelta(0) <= self.end_date - self.start_date <= dt.timedelta(days=MAX_DAYS):
             raise ValueError("bad range")
         return self
 

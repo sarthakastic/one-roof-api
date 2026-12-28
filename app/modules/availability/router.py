@@ -1,12 +1,13 @@
 import uuid
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Depends, status
 
 from app.core.deps import CurrentUser, DbSession
+from app.modules.activity.limits import limit_changes
 from app.modules.availability import service
 from app.modules.availability.schemas import Availability, AwayInput, PresenceInput
 
-router = APIRouter(prefix="/workspaces/{workspace_id}/availability", tags=["availability"])
+router = APIRouter(prefix="/workspaces/{workspace_id}/availability", tags=["availability"], dependencies=[Depends(limit_changes)])
 
 
 @router.get("")

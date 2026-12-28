@@ -4,6 +4,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
+from app.core.ids import RowId
+
 
 class NotificationItem(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -27,4 +29,4 @@ class UnreadCount(BaseModel):
 
 class MarkRead(BaseModel):
     # The newest one the person has seen, so any that arrive meanwhile stay unread.
-    up_to: int
+    up_to: RowId

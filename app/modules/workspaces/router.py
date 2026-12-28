@@ -1,9 +1,11 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Depends, Query, status
 
 from app.core.deps import CurrentUser, DbSession
+from app.core.ids import RowId
+from app.modules.activity.limits import limit_changes
 from app.modules.workspaces import service
 from app.modules.workspaces.schemas import (
     HistoryPage,
@@ -16,7 +18,7 @@ from app.modules.workspaces.schemas import (
     WorkspaceUpdate,
 )
 
-router = APIRouter(prefix="/workspaces", tags=["workspaces"])
+router = APIRouter(prefix="/workspaces", tags=["workspaces"], dependencies=[Depends(limit_changes)])
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -73,7 +75,7 @@ async def get_history(
     workspace_id: uuid.UUID,
     user: CurrentUser,
     db: DbSession,
-    before: int | None = None,
+    before: RowId | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 30,
 ) -> HistoryPage:
     return await service.get_history(db, workspace_id, user, before=before, limit=limit)

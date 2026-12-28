@@ -66,3 +66,15 @@ async def test_the_normal_settings_would_fail_there(pooler):
             await work(engine)
     finally:
         await engine.dispose()
+
+
+async def test_every_table_has_row_security(engine):
+    """Supabase would otherwise let anyone with the public key read it."""
+    async with engine.connect() as conn:
+        open_tables = await conn.scalars(
+            text(
+                "select relname from pg_class where relnamespace = 'public'::regnamespace"
+                " and relkind in ('r', 'p') and not relrowsecurity"
+            )
+        )
+        assert list(open_tables) == []

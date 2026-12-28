@@ -4,6 +4,10 @@ import pytest
 from app.core import rate_limit
 from app.core.config import get_settings
 from app.main import create_app
+from app.modules.chores import service as chores
+from app.modules.workspaces import service as workspaces
+
+from .conftest import FLAT
 
 
 @pytest.fixture
@@ -52,3 +56,55 @@ async def test_api_docs_are_hidden_unless_turned_on(make_client, shown, expected
     async with client:
         for path in ("/docs", "/openapi.json"):
             assert (await client.get(path)).status_code == expected
+
+
+CHORE = {"title": "Dishes", "repeat": "daily"}
+
+
+async def test_one_person_cant_make_endless_changes(flat, monkeypatch):
+    flat_id, asha, rahul = flat
+    # Rahul's only entry so far is joining.
+    monkeypatch.setattr(get_settings(), "daily_change_limit", 3)
+    path = f"/workspaces/{flat_id}/requests"
+    favor = await rahul.call("POST", path, 201, json={"title": "Milk"})
+    await rahul.call("POST", path, 201, json={"title": "Eggs"})
+    refused = await rahul.call("POST", path, 429, json={"title": "Bread"})
+    assert "tomorrow" in refused["detail"]
+    await rahul.call("PATCH", f"{path}/{favor['id']}", 429, json={"action": "cancel"})
+    await rahul.call("POST", "/workspaces", 429, json=FLAT)
+    # Others aren't affected, and reading and leaving still work.
+    await asha.call("POST", path, 201, json={"title": "Bread"})
+    await rahul.call("GET", path)
+    await rahul.call("DELETE", f"/workspaces/{flat_id}/members/{rahul.id}", 204)
+
+
+async def test_flats_per_person(person, monkeypatch):
+    monkeypatch.setattr(workspaces, "MAX_FLATS", 2)
+    asha = await person("Asha")
+    first = await asha.call("POST", "/workspaces", 201, json=FLAT)
+    await asha.call("POST", "/workspaces", 201, json=FLAT)
+    await asha.call("POST", "/workspaces", 409, json=FLAT)
+    await asha.call("DELETE", f"/workspaces/{first['id']}/members/{asha.id}", 204)
+    await asha.call("POST", "/workspaces", 201, json=FLAT)
+
+
+async def test_a_full_flat_takes_nobody_else(flat, person, monkeypatch):
+    flat_id, asha, _ = flat
+    code = (await asha.call("POST", f"/workspaces/{flat_id}/invite"))["code"]
+    priya = await person("Priya")
+    monkeypatch.setattr(workspaces, "MAX_PEOPLE", 2)
+    assert (await priya.call("POST", f"/invites/{code}/join", 409))["detail"] == "This flat is full"
+    # People who already live there can still open the link.
+    await asha.call("POST", f"/invites/{code}/join")
+
+
+async def test_repeating_chores_per_flat(flat, monkeypatch):
+    flat_id, asha, _ = flat
+    monkeypatch.setattr(chores, "MAX_REPEATING", 1)
+    today = (await asha.call("GET", f"/workspaces/{flat_id}/chores"))["today"]
+    path, daily = f"/workspaces/{flat_id}/chores", CHORE | {"start_date": today}
+    dishes = await asha.call("POST", path, 201, json=daily)
+    await asha.call("POST", path, 409, json=daily)
+    once = await asha.call("POST", path, 201, json=daily | {"repeat": "once"})
+    await asha.call("PUT", f"{path}/{once['id']}", 409, json=daily)
+    await asha.call("PUT", f"{path}/{dishes['id']}", json=daily | {"title": "Bartan"})

@@ -1,12 +1,13 @@
 import logging
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from app.core.config import get_settings
 from app.core.deps import DbSession
-from app.core.errors import UnhandledErrorMiddleware
+from app.core.errors import UnhandledErrorMiddleware, invalid_input
 from app.core.rate_limit import RateLimitMiddleware
 from app.modules.ai.router import router as ai_router
 from app.modules.auth_hooks.router import router as auth_hooks_router
@@ -31,6 +32,7 @@ def create_app() -> FastAPI:
         # Without the schema, /docs and /redoc are off too.
         openapi_url="/openapi.json" if settings.show_api_docs else None,
     )
+    app.add_exception_handler(RequestValidationError, invalid_input)
     # The last one added runs outermost, so CORS headers also reach error responses.
     app.add_middleware(UnhandledErrorMiddleware)
     app.add_middleware(

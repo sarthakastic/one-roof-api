@@ -3,6 +3,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 
+from app.core.text import collapse_spaces
+
 
 class WhatsAppStatus(BaseModel):
     verified_at: datetime | None
@@ -28,6 +30,4 @@ class MeUpdate(BaseModel):
     @field_validator("name", mode="before")
     @classmethod
     def strip_name(cls, value: object) -> object:
-        if isinstance(value, str):
-            value = " ".join(value.split())
-        return value
+        return collapse_spaces(value)

@@ -1,8 +1,9 @@
 import uuid
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Depends, status
 
 from app.core.deps import CurrentUser, DbSession, OptionalUser
+from app.modules.activity.limits import limit_changes
 from app.modules.invites import service
 from app.modules.invites.schemas import InvitePreview, InviteResponse, JoinResponse
 
@@ -17,7 +18,7 @@ async def get_invite(
     return InviteResponse.model_validate(invite) if invite else None
 
 
-@router.post("/workspaces/{workspace_id}/invite")
+@router.post("/workspaces/{workspace_id}/invite", dependencies=[Depends(limit_changes)])
 async def create_invite(
     workspace_id: uuid.UUID, user: CurrentUser, db: DbSession
 ) -> InviteResponse:
@@ -34,6 +35,6 @@ async def preview_invite(code: str, user: OptionalUser, db: DbSession) -> Invite
     return await service.preview_invite(db, code, user)
 
 
-@router.post("/invites/{code}/join")
+@router.post("/invites/{code}/join", dependencies=[Depends(limit_changes)])
 async def join(code: str, user: CurrentUser, db: DbSession) -> JoinResponse:
     return await service.join(db, code, user)

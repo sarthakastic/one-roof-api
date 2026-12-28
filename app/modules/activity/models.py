@@ -17,7 +17,10 @@ class ActivityLog(Base):
     """
 
     __tablename__ = "activity_logs"
-    __table_args__ = (Index("ix_activity_logs_workspace_id_id", "workspace_id", "id"),)
+    __table_args__ = (
+        Index("ix_activity_logs_workspace_id_id", "workspace_id", "id"),
+        Index("ix_activity_logs_actor_id_created_at", "actor_id", "created_at"),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     workspace_id: Mapped[uuid.UUID] = mapped_column(

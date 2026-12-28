@@ -21,7 +21,7 @@ async def verify_webhook(
     challenge: str = Query(alias="hub.challenge"),
 ) -> Response:
     expected = get_settings().wa_verify_token
-    if mode != "subscribe" or not expected or not hmac.compare_digest(token, expected):
+    if mode != "subscribe" or not expected or not hmac.compare_digest(token.encode(), expected.encode()):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Verification failed")
     return Response(content=challenge, media_type="text/plain")
 
@@ -48,4 +48,4 @@ def _valid_signature(body: bytes, header: str) -> bool:
     if not secret or not header.startswith("sha256="):
         return False
     expected = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(header.removeprefix("sha256="), expected)
+    return hmac.compare_digest(header.removeprefix("sha256=").encode(), expected.encode())

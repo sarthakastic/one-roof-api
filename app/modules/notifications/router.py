@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 
 from app.core.deps import CurrentUser, DbSession
+from app.core.ids import RowId
 from app.modules.notifications import service
 from app.modules.notifications.schemas import MarkRead, NotificationPage, UnreadCount
 
@@ -13,7 +14,7 @@ router = APIRouter(prefix="/notifications", tags=["notifications"])
 async def list_notifications(
     user: CurrentUser,
     db: DbSession,
-    before: int | None = None,
+    before: RowId | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 30,
 ) -> NotificationPage:
     return await service.list_notifications(db, user, before=before, limit=limit)

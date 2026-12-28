@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     show_api_docs: bool = False
     # Per address, across the whole API. Flatmates on one wifi share an address.
     requests_per_minute: int = 300
+    # History entries one person can add over 24 hours, across all their flats.
+    daily_change_limit: int = 300
     # Behind a proxy, the header it sets to the visitor's address. Must be one visitors can't fake.
     client_ip_header: str = ""
 

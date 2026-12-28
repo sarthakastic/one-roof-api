@@ -1,12 +1,13 @@
 import uuid
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Depends, status
 
 from app.core.deps import CurrentUser, DbSession
+from app.modules.activity.limits import limit_changes
 from app.modules.requests import service
 from app.modules.requests.schemas import RequestChange, RequestInput, RequestList, RequestResponse
 
-router = APIRouter(prefix="/workspaces/{workspace_id}/requests", tags=["requests"])
+router = APIRouter(prefix="/workspaces/{workspace_id}/requests", tags=["requests"], dependencies=[Depends(limit_changes)])
 
 
 @router.get("")

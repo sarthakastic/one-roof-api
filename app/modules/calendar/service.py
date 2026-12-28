@@ -40,7 +40,7 @@ async def get_calendar(
     db: AsyncSession, workspace_id: uuid.UUID, user: User, start: date, end: date
 ) -> Calendar:
     stay = await require_member(db, workspace_id, user)
-    if not start <= end <= start + timedelta(days=MAX_DAYS):
+    if not timedelta(0) <= end - start <= timedelta(days=MAX_DAYS):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Pick up to two months")
     workspace = await db.get_one(Workspace, workspace_id)
     today = local_date(workspace, _now())

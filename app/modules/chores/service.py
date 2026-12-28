@@ -4,7 +4,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.activity.service import display_name, log_activity
@@ -32,6 +32,8 @@ from app.modules.users.models import User
 from app.modules.workspaces.models import MemberRole, Workspace, WorkspaceMember
 from app.modules.workspaces.service import lock_workspace, require_member
 
+# Each one creates its turns a month ahead. One-off chores don't count.
+MAX_REPEATING = 100
 SCHEDULE_FIELDS = ("repeat", "interval", "weekdays", "start_date")
 
 
@@ -121,6 +123,8 @@ async def create_chore(
     today = local_date(workspace, now)
     people = await _check_people(db, workspace_id, data.people)
     _check_start(data.start_date, today)
+    if data.repeat is not Repeat.once:
+        await _check_room(db, workspace_id)
 
     chore = Chore(
         workspace_id=workspace_id,
@@ -155,6 +159,8 @@ async def update_chore(
         _check_start(data.start_date, today)
 
     old_title, was_once = chore.title, chore.repeat is Repeat.once
+    if was_once and data.repeat is not Repeat.once:
+        await _check_room(db, workspace_id)
     changed = {f for f, v in data.model_dump(exclude={"people"}).items() if getattr(chore, f) != v}
     for field in changed:
         setattr(chore, field, getattr(data, field))
@@ -388,6 +394,21 @@ def _check_start(start: date, today: date) -> None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Pick today or a later date")
     if start > today + timedelta(days=366):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Pick a date within a year")
+
+
+async def _check_room(db: AsyncSession, workspace_id: uuid.UUID) -> None:
+    count = await db.scalar(
+        select(func.count()).where(
+            Chore.workspace_id == workspace_id,
+            Chore.archived_at.is_(None),
+            Chore.repeat != Repeat.once,
+        )
+    )
+    if count >= MAX_REPEATING:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"A flat can have up to {MAX_REPEATING} repeating chores. Archive one first.",
+        )
 
 
 async def _check_people(

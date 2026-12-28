@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, BeforeValidator, Field, model_validator
 
-from app.core.text import collapse_spaces
+from app.core.text import check_text, collapse_spaces
 from app.modules.chores.models import Repeat, TurnStatus
 from app.modules.chores.schemas import PersonRef, TurnResponse
 from app.modules.requests.schemas import RequestAction, RequestResponse
@@ -45,7 +45,7 @@ class Draft(BaseModel):
 
 class ChatMessage(BaseModel):
     role: Literal["user", "assistant"]
-    text: Annotated[str, Field(min_length=1, max_length=2000)]
+    text: Annotated[str, BeforeValidator(check_text), Field(min_length=1, max_length=2000)]
 
 
 class AssistantInput(BaseModel):
