@@ -14,8 +14,11 @@ class User(TimestampMixin, Base):
 
     # Same value as Supabase auth.users.id (the JWT `sub`); no FK across schemas.
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
-    phone: Mapped[str] = mapped_column(String(20), unique=True, nullable=False)
+    # Everyone has a phone (WhatsApp login), an email (Google login) or both.
+    phone: Mapped[str | None] = mapped_column(String(20), unique=True)
     phone_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Private: only its owner sees it. Never used to find an account; the id does that.
+    email: Mapped[str | None] = mapped_column(String(320))
     name: Mapped[str | None] = mapped_column(String(50))
     avatar_url: Mapped[str | None] = mapped_column(Text)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

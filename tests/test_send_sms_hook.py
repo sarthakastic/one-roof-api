@@ -99,3 +99,16 @@ async def test_meta_failure_returns_502_and_logs(client):
     assert log.status is MessageStatus.failed
     assert log.error_code == "132001"
     assert "482913" not in (log.error_message or "")
+
+
+@respx.mock
+async def test_missing_whatsapp_settings_never_call_meta(client, monkeypatch):
+    route = respx.post(url__startswith="https://graph.facebook.com")
+    monkeypatch.setattr(get_settings(), "wa_access_token", "")
+    body, headers = signed_request(hook_payload())
+    r = await client.post("/hooks/supabase/send-sms", content=body, headers=headers)
+
+    assert r.status_code == 502
+    assert not route.called
+    [log] = await logs()
+    assert log.error_message == "WhatsApp isn't set up on the server"

@@ -7,8 +7,14 @@ from sqlalchemy import text
 from app.core.config import get_settings
 from app.core.deps import DbSession
 from app.core.errors import UnhandledErrorMiddleware
+from app.modules.ai.router import router as ai_router
 from app.modules.auth_hooks.router import router as auth_hooks_router
+from app.modules.availability.router import router as availability_router
+from app.modules.calendar.router import router as calendar_router
+from app.modules.chores.router import router as chores_router
 from app.modules.invites.router import router as invites_router
+from app.modules.notifications.router import router as notifications_router
+from app.modules.requests.router import router as requests_router
 from app.modules.users.router import router as users_router
 from app.modules.whatsapp.router import router as whatsapp_router
 from app.modules.workspaces.router import router as workspaces_router
@@ -17,7 +23,7 @@ logging.basicConfig(level=logging.INFO)
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="FlatOps API", version="0.1.0")
+    app = FastAPI(title="One Roof API", version="0.1.0")
     # The last one added runs outermost, so CORS headers also reach error responses.
     app.add_middleware(UnhandledErrorMiddleware)
     app.add_middleware(
@@ -35,6 +41,12 @@ def create_app() -> FastAPI:
 
     app.include_router(users_router)
     app.include_router(workspaces_router)
+    app.include_router(chores_router)
+    app.include_router(availability_router)
+    app.include_router(calendar_router)
+    app.include_router(requests_router)
+    app.include_router(ai_router)
+    app.include_router(notifications_router)
     app.include_router(invites_router)
     app.include_router(auth_hooks_router)
     app.include_router(whatsapp_router)

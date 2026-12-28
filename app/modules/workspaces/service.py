@@ -2,11 +2,15 @@ import uuid
 from datetime import datetime, timezone
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.activity.service import display_name, list_activity, log_activity
+from app.modules.availability.models import AwayPeriod, Presence
+from app.modules.chores.turns import hand_over_chores, local_date
 from app.modules.invites.links import cancel_active_invite
+from app.modules.notifications.service import notify
+from app.modules.requests.leaving import close_out_requests
 from app.modules.users.models import User
 from app.modules.workspaces.models import LeftReason, MemberRole, Workspace, WorkspaceMember
 from app.modules.workspaces.schemas import (
@@ -278,6 +282,9 @@ async def end_stay(
         log_activity(db, workspace_id=workspace_id, actor=user, action="member.left", at=now)
     else:
         member = await db.get_one(User, member_id)
+        notify(
+            db, workspace=workspace, to=[member_id], actor=user, action="member.removed", at=now
+        )
         log_activity(
             db,
             workspace_id=workspace_id,
@@ -292,6 +299,49 @@ async def end_stay(
             log_activity(
                 db, workspace_id=workspace_id, actor=user, action="invite.cancelled", at=now
             )
+    # If they come back one day, they shouldn't still be marked as away.
+    await db.execute(
+        update(AwayPeriod)
+        .where(
+            AwayPeriod.workspace_id == workspace_id,
+            AwayPeriod.user_id == member_id,
+            AwayPeriod.cancelled_at.is_(None),
+            AwayPeriod.ends_on >= local_date(workspace, now),
+        )
+        .values(cancelled_at=now)
+    )
+    await db.execute(
+        update(Presence)
+        .where(Presence.workspace_id == workspace_id, Presence.user_id == member_id)
+        .values(status=None, message=None, until=None)
+    )
+    titles = await hand_over_chores(db, workspace, member_id, now)
+    if titles and not is_last_person:
+        leaver = await db.get_one(User, member_id)
+        log_activity(
+            db,
+            workspace_id=workspace_id,
+            actor=user,
+            action="chore.handed_over",
+            at=now,
+            member_id=str(member_id),
+            member_name=display_name(leaver),
+            titles=titles,
+        )
+    cancelled, reopened = await close_out_requests(db, workspace, member_id, user, now)
+    if (cancelled or reopened) and not is_last_person:
+        leaver = await db.get_one(User, member_id)
+        log_activity(
+            db,
+            workspace_id=workspace_id,
+            actor=user,
+            action="request.closed_out",
+            at=now,
+            member_id=str(member_id),
+            member_name=display_name(leaver),
+            cancelled=cancelled,
+            reopened=reopened,
+        )
     if is_last_person:
         workspace.archived_at = now
         await cancel_active_invite(db, workspace_id, now)

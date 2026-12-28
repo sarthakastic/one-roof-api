@@ -50,7 +50,61 @@ async def test_unreachable_signing_keys_is_503_not_401(client, monkeypatch):
     assert r.status_code == 503
 
 
-async def test_rejects_token_without_phone(client):
+async def test_google_login_needs_no_phone(client):
+    user_id = uuid.uuid4()
+    token = make_token(user_id, phone="", email="asha@example.com")
+    for _ in range(2):
+        r = await client.get("/me", headers=auth(token))
+        assert r.status_code == 200
+        body = r.json()
+        assert (body["id"], body["phone"], body["email"]) == (str(user_id), None, "asha@example.com")
+        assert body["needs_profile"] is True
+        assert body["whatsapp"] == {"verified_at": None, "opted_in": False}
+    assert await count(User) == 1
+    assert await count(UserIntegration) == 0
+
+
+async def test_two_google_users_without_phones(client):
+    for email in ("asha@example.com", "rahul@example.com"):
+        r = await client.get("/me", headers=auth(make_token(phone="", email=email)))
+        assert r.status_code == 200
+    assert await count(User) == 2
+
+
+async def test_google_user_keeps_their_account_when_adding_whatsapp(client):
+    user_id = uuid.uuid4()
+    google = make_token(user_id, phone="", email="asha@example.com")
+    await client.patch("/me", json={"name": "Asha"}, headers=auth(google))
+    r = await client.get("/me", headers=auth(make_token(user_id, email="asha@example.com")))
+    assert (r.json()["name"], r.json()["phone"]) == ("Asha", "+919812345678")
+    assert r.json()["whatsapp"]["opted_in"] is True
+
+    # A token from before the change must not remove the number.
+    r = await client.get("/me", headers=auth(google))
+    assert r.json()["phone"] == "+919812345678"
+    assert await count(User) == 1
+
+
+async def test_phone_user_keeps_their_account_when_connecting_google(client):
+    user_id = uuid.uuid4()
+    await client.patch("/me", json={"name": "Asha"}, headers=auth(make_token(user_id)))
+    r = await client.get("/me", headers=auth(make_token(user_id, email="asha@example.com")))
+    assert (r.json()["name"], r.json()["email"]) == ("Asha", "asha@example.com")
+    assert await count(User) == 1
+
+
+async def test_flatmates_never_see_an_email(client, flat):
+    flat_id, asha, rahul = flat
+    token = make_token(asha.id, asha.phone, email="asha-private@example.com")
+    r = await client.get("/me", headers=auth(token))
+    assert r.json()["email"] == "asha-private@example.com"
+    for path in ("", "/members", "/history"):
+        r = await client.get(f"/workspaces/{flat_id}{path}", headers=rahul.headers)
+        assert r.status_code == 200, path
+        assert "asha-private" not in r.text
+
+
+async def test_rejects_token_without_phone_or_email(client):
     r = await client.get("/me", headers=auth(make_token(phone="")))
     assert r.status_code == 401
 
@@ -110,7 +164,7 @@ async def test_first_requests_at_the_same_time_create_one_user(engine):
             user_id, phone = uuid.uuid4(), f"+9198000000{i:02d}"
             # Let every call finish, so a failure can't leave a transaction open.
             results = await asyncio.gather(
-                *(provision_user(db, user_id, phone) for db in sessions), return_exceptions=True
+                *(provision_user(db, user_id, phone=phone) for db in sessions), return_exceptions=True
             )
             assert [r for r in results if isinstance(r, BaseException)] == []
     finally:

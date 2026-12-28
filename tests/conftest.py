@@ -7,9 +7,15 @@ os.environ.update(
     SEND_SMS_HOOK_SECRET="v1,whsec_dGVzdC1ob29rLXNlY3JldC1mb3ItZmxhdG9wcw==",
     WA_GRAPH_VERSION="v23.0",
     WA_PHONE_NUMBER_ID="1234567890",
+    WA_BUSINESS_ACCOUNT_ID="555",
     WA_ACCESS_TOKEN="test-token",
     WA_APP_SECRET="test-app-secret",
     WA_VERIFY_TOKEN="test-verify-token",
+    GEMINI_API_KEY="test-gemini-key",
+    GEMINI_MODEL="gemini-test",
+    AI_DAILY_LIMIT="3",
+    AI_ASSISTANT_DAILY_LIMIT="3",
+    AI_VOICE_DAILY_LIMIT="3",
     ALLOWED_COUNTRY_CODES="+91",
 )
 
@@ -49,6 +55,7 @@ def make_token(
     sub: uuid.UUID | str | None = None,
     phone: str = "919812345678",
     *,
+    email: str = "",
     aud: str = "authenticated",
     iss: str = ISSUER,
     expires_in: int = 3600,
@@ -58,6 +65,7 @@ def make_token(
     claims = {
         "sub": str(sub or uuid.uuid4()),
         "phone": phone,
+        "email": email,
         "aud": aud,
         "iss": iss,
         "role": "authenticated",

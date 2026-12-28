@@ -10,11 +10,13 @@ from app.modules.users.schemas import MeResponse, MeUpdate, WhatsAppStatus
 LAST_SEEN_THROTTLE = timedelta(minutes=5)
 
 
-async def provision_user(db: AsyncSession, user_id: uuid.UUID, phone: str) -> User:
+async def provision_user(
+    db: AsyncSession, user_id: uuid.UUID, *, phone: str | None = None, email: str | None = None
+) -> User:
     """Create or sync the app user for a verified Supabase identity.
 
-    Every Supabase login is a WhatsApp OTP, so the phone and the WhatsApp
-    integration are verified as soon as the user exists.
+    Google logins bring an email and WhatsApp logins bring a phone. Someone who connects
+    both keeps the same id, so their flats and history stay with them.
     """
     now = datetime.now(timezone.utc)
     user = await db.get(User, user_id)
@@ -25,19 +27,21 @@ async def provision_user(db: AsyncSession, user_id: uuid.UUID, phone: str) -> Us
         user = await db.get(User, user_id)
 
     if user is None:
-        user = User(id=user_id, phone=phone, phone_verified_at=now, last_seen_at=now)
+        user = User(id=user_id, last_seen_at=now)
         db.add(user)
         await db.flush()
-    else:
-        if user.phone != phone:
+        await db.refresh(user, ["integrations"])
+    elif user.last_seen_at is None or now - user.last_seen_at > LAST_SEEN_THROTTLE:
+        user.last_seen_at = now
+
+    # A token without one of these doesn't mean it was removed, so never clear them.
+    if email and user.email != email:
+        user.email = email
+    if phone:
+        if user.phone != phone or user.phone_verified_at is None:
             user.phone = phone
             user.phone_verified_at = now
-        if user.phone_verified_at is None:
-            user.phone_verified_at = now
-        if user.last_seen_at is None or now - user.last_seen_at > LAST_SEEN_THROTTLE:
-            user.last_seen_at = now
-
-    await _sync_whatsapp_integration(db, user, now)
+        await _sync_whatsapp_integration(db, user, now)
     await db.commit()
     return user
 
@@ -84,6 +88,7 @@ def to_me_response(user: User) -> MeResponse:
     return MeResponse(
         id=user.id,
         phone=user.phone,
+        email=user.email,
         name=user.name,
         avatar_url=user.avatar_url,
         needs_profile=user.needs_profile,

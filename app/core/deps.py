@@ -42,11 +42,14 @@ async def get_current_user(
 
     try:
         user_id = uuid.UUID(claims["sub"])
-        phone = normalize_e164(claims.get("phone", ""))
+        phone = normalize_e164(claims["phone"]) if claims.get("phone") else None
     except ValueError:
-        raise _unauthorized("Token has no verified phone")
+        raise _unauthorized("Invalid or expired token")
+    email = claims.get("email") or None
+    if not phone and not email:
+        raise _unauthorized("Token has no verified phone or email")
 
-    return await provision_user(db, user_id, phone)
+    return await provision_user(db, user_id, phone=phone, email=email)
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]

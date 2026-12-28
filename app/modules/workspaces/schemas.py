@@ -4,18 +4,15 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
+from app.core.text import collapse_spaces
 from app.modules.workspaces.models import LeftReason, MemberRole, PropertyType
 
 
-def _collapse_spaces(value: object) -> object:
-    return " ".join(value.split()) if isinstance(value, str) else value
-
-
 def _blank_to_none(value: object) -> object:
-    return _collapse_spaces(value) or None if isinstance(value, str) else value
+    return collapse_spaces(value) or None if isinstance(value, str) else value
 
 
-ShortText = Annotated[str, BeforeValidator(_collapse_spaces), Field(min_length=1, max_length=60)]
+ShortText = Annotated[str, BeforeValidator(collapse_spaces), Field(min_length=1, max_length=60)]
 Address = Annotated[
     Annotated[str, Field(max_length=300)] | None, BeforeValidator(_blank_to_none)
 ]

@@ -17,11 +17,22 @@ class Settings(BaseSettings):
     wa_graph_version: str = "v23.0"
     wa_phone_number_id: str = ""
     wa_access_token: str = ""
+    # Only the setup script uses this, to create and look up the template.
+    wa_business_account_id: str = ""
     wa_template_name: str = "flatops_login_otp"
     wa_template_lang: str = "en"
     wa_app_secret: str = ""
     wa_verify_token: str = ""
     wa_timeout_seconds: float = 4.0
+
+    # Quick add, the assistant and voice. Empty turns them off.
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-3.5-flash-lite"
+    ai_timeout_seconds: float = 7.0
+    # Per person, over 24 hours.
+    ai_daily_limit: int = 30
+    ai_assistant_daily_limit: int = 40
+    ai_voice_daily_limit: int = 40
 
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:3000"]
     allowed_country_codes: Annotated[list[str], NoDecode] = ["+91"]
