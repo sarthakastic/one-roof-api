@@ -148,10 +148,10 @@ async def test_ai_limits(guest, person):
     first, second = await open_flat(one), await open_flat(two)
     await ask(one, first)
     await ask(one, first)
-    with pytest.raises(ai.HTTPException, match="daily limit"):
+    with pytest.raises(ai.HTTPException, match="limit of 2 AI credits a day.*log in to get more"):
         await ask(one, first)
     await ask(two, second)
-    with pytest.raises(ai.HTTPException, match="The demo has used up"):
+    with pytest.raises(ai.HTTPException, match="The demo is out of AI credits.*log in"):
         await ask(two, second)
     # Real people keep their own allowance.
     meera = await person("Meera")

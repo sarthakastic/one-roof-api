@@ -33,6 +33,7 @@ from app.modules.ai.schemas import (
     QuickAddInput,
     Transcript,
 )
+from app.modules.ai.stream import Tell
 from app.modules.chores.models import Chore
 from app.modules.requests.models import FavorRequest, RequestStatus
 from app.modules.users.models import User
@@ -86,12 +87,16 @@ async def quick_add(
 
 
 async def ask_assistant(
-    db: AsyncSession, workspace_id: uuid.UUID, user: User, data: AssistantInput
+    db: AsyncSession,
+    workspace_id: uuid.UUID,
+    user: User,
+    data: AssistantInput,
+    tell: Tell | None = None,
 ) -> AssistantAnswer:
     """Answer a question about the flat, or prepare changes for the person to approve.
 
     The model asks for lookups and changes. We run the lookups as this person, and turn the
-    changes into proposals without saving them.
+    changes into proposals without saving them. `tell` hears what happens along the way.
     """
     await require_member(db, workspace_id, user)
     workspace = await db.get_one(Workspace, workspace_id)
@@ -102,14 +107,25 @@ async def ask_assistant(
     sources = []
     proposals: list[Proposal] = []
 
+    def show_steps(steps: list[str]) -> None:
+        if tell:
+            tell({"type": "step", "steps": steps})
+
+    def show_text(text: str) -> None:
+        if tell:
+            tell({"type": "text", "text": text})
+
     limit = get_settings().ai_assistant_daily_limit
     async with (
         _recorded(db, workspace_id, user, "assistant", "The assistant", limit) as call,
         asyncio.timeout(ASSISTANT_SECONDS),
     ):
         call.input_tokens = call.output_tokens = 0
+        show_steps([])
         for _ in range(MAX_ROUNDS):
-            turn = await converse(prompt, contents, assistant.TOOLS)
+            turn = await converse(
+                prompt, contents, assistant.TOOLS, on_text=show_text if tell else None
+            )
             call.input_tokens += turn.input_tokens
             call.output_tokens += turn.output_tokens
             if not turn.calls:
@@ -121,6 +137,7 @@ async def ask_assistant(
                     proposals=proposals,
                     today=now.date(),
                 )
+            show_steps(_steps([c.name for c in turn.calls]))
             results = []
             all_prepared = True
             for wanted in turn.calls:
@@ -152,6 +169,16 @@ async def ask_assistant(
                 )
             contents += [turn.raw, tool_results(results)]
         raise AiError("Too many lookups")
+
+
+def _steps(tools: list[str]) -> list[str]:
+    """Where it's looking, or "card" when it's preparing a change."""
+    steps = [
+        "card" if name in actions.NAMES else assistant.SOURCES[name].value
+        for name in tools
+        if name in actions.NAMES or name in assistant.SOURCES
+    ]
+    return list(dict.fromkeys(steps))
 
 
 async def _titles(db: AsyncSession, workspace_id: uuid.UUID) -> tuple[list[str], list[str]]:
@@ -229,7 +256,7 @@ async def _start_call(
         if (everyone or 0) >= get_settings().demo_ai_total_limit:
             raise HTTPException(
                 status.HTTP_429_TOO_MANY_REQUESTS,
-                "The demo has used up its AI for today. Everything else still works.",
+                "The demo is out of AI credits for today. Please log in to get more.",
             )
     used = await db.scalar(
         select(func.count())
@@ -240,6 +267,12 @@ async def _start_call(
             AiCall.created_at > since,
         )
     )
+    if (used or 0) >= limit and user.is_demo:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            f"The demo has a limit of {limit} AI credits a day for this, and you've used them all. "
+            "Please log in to get more.",
+        )
     if (used or 0) >= limit:
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,

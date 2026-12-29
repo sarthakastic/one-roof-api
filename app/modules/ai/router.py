@@ -12,6 +12,7 @@ from app.modules.ai.schemas import (
     QuickAddInput,
     Transcript,
 )
+from app.modules.ai.stream import EventStream, stream
 
 router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["ai"])
 
@@ -32,6 +33,14 @@ async def ask_assistant(
     workspace_id: uuid.UUID, data: AssistantInput, user: CurrentUser, db: DbSession
 ) -> AssistantAnswer:
     return await service.ask_assistant(db, workspace_id, user, data)
+
+
+@router.post("/assistant/stream", response_model=None)
+async def stream_assistant(
+    workspace_id: uuid.UUID, data: AssistantInput, user: CurrentUser, db: DbSession
+) -> EventStream:
+    """The same answer, sent while it's being written. See stream.py for the events."""
+    return await stream(lambda tell: service.ask_assistant(db, workspace_id, user, data, tell))
 
 
 @router.post("/transcribe")
