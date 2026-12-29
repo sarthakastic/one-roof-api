@@ -3,7 +3,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, status
 
-from app.core.deps import CurrentUser, DbSession
+from app.core.deps import CurrentUser, DbSession, RealUser, get_real_user
 from app.core.ids import RowId
 from app.modules.activity.limits import limit_changes
 from app.modules.workspaces import service
@@ -23,7 +23,7 @@ router = APIRouter(prefix="/workspaces", tags=["workspaces"], dependencies=[Depe
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_workspace(
-    data: WorkspaceCreate, user: CurrentUser, db: DbSession
+    data: WorkspaceCreate, user: RealUser, db: DbSession
 ) -> WorkspaceDetail:
     return await service.create_workspace(db, user, data)
 
@@ -67,6 +67,9 @@ async def change_role(
 async def end_stay(
     workspace_id: uuid.UUID, member_id: uuid.UUID, user: CurrentUser, db: DbSession
 ) -> None:
+    if member_id == user.id:
+        # Leaving would strand a demo visitor without a flat.
+        await get_real_user(user)
     await service.end_stay(db, workspace_id, user, member_id)
 
 

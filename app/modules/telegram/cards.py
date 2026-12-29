@@ -8,6 +8,7 @@ from pydantic import TypeAdapter, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.ai.schemas import DraftKind, DraftProposal, FavorProposal, Proposal, Stage, TurnProposal
+from app.modules.ai.switch import KINDS, can_switch
 from app.modules.calendar.schemas import EventInput
 from app.modules.calendar.service import create_event
 from app.modules.chores.models import Repeat
@@ -15,6 +16,7 @@ from app.modules.chores.schemas import ChoreInput, TurnResponse, TurnUpdate
 from app.modules.chores.service import create_chore, get_board, update_turn
 from app.modules.requests.schemas import RequestAction, RequestChange, RequestInput
 from app.modules.requests.service import change_request, create_request
+from app.modules.telegram.buttons import Row, button
 from app.modules.telegram.wording import clock, day, join
 from app.modules.users.models import User
 
@@ -91,6 +93,58 @@ def missing(proposal: Proposal) -> str | None:
     if draft.kind is DraftKind.event and not draft.date:
         return "It needs a date."
     return None
+
+
+WAITING = "not approved yet"
+_MAKE_IT = {
+    DraftKind.chore: "Make it a chore",
+    DraftKind.favor: "Make it a favor",
+    DraftKind.event: "Make it an event",
+}
+
+
+def ready(proposals: list[Proposal]) -> list[Proposal]:
+    return [p for p in proposals if not missing(p)]
+
+
+def to_text(proposals: list[Proposal], today: dt.date) -> str:
+    parts = ["\n".join(f"• {describe(p, today)}" for p in ready(proposals))]
+    parts += [
+        f"I can't add this from here yet:\n• {describe(p, today)}\n{missing(p)}"
+        for p in proposals
+        if missing(p)
+    ]
+    return "\n\n".join(filter(None, parts))
+
+
+def to_note(proposal: Proposal, today: dt.date) -> str:
+    """For the assistant, which knows this way of writing cards from the app's own chat."""
+    if why := missing(proposal):
+        return f"[Not a card, so it can't be approved here: {describe(proposal, today)}. {why}]"
+    return f"[Card: {describe(proposal, today)}. {WAITING}]"
+
+
+def to_rows(proposals: list[Proposal], id_: uuid.UUID) -> list[Row]:
+    rows = []
+    if count := len(ready(proposals)):
+        label = "Approve" if count == 1 else "Approve all"
+        rows.append([button(label, "p", "yes", id_), button("No", "p", "no", id_)])
+    drafts = [
+        (i, p.draft)
+        for i, p in enumerate(proposals)
+        if isinstance(p, DraftProposal) and can_switch(p.draft)
+    ]
+    for i, draft in drafts:
+        title = draft.title if len(draft.title) <= 16 else f"{draft.title[:15].rstrip()}…"
+        rows.append(
+            [
+                # With several, the button has to say which one it's about.
+                button(_MAKE_IT[k] if len(drafts) == 1 else f"{title} → {k.value}", "p", k.value, id_, i)
+                for k in KINDS
+                if k is not draft.kind
+            ]
+        )
+    return rows
 
 
 def _same(a: TurnResponse, b: TurnResponse) -> bool:

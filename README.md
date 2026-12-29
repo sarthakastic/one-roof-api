@@ -4,7 +4,7 @@ The backend of One Roof, a household coordination app for flatmates: chores that
 
 - FastAPI modular monolith: each feature in `app/modules/` has its own models, schemas, service and router
 - Postgres with SQLAlchemy (async) and Alembic
-- Supabase Auth with **Google login**. WhatsApp OTP is built and waits for Meta
+- Supabase Auth with **Google login**.
 
 ## How login works
 
@@ -24,7 +24,7 @@ Browser ──verifyOtp(code)──▶ Supabase Auth ──▶ session (JWT)
 Browser ──Bearer JWT──▶ FastAPI (verifies via JWKS, provisions user on first call)
 ```
 
-Someone can connect both in Account settings and keeps one account, because `users.id` is the Supabase user id.
+Someone can connect both in My account and keeps one account, because `users.id` is the Supabase user id.
 
 FastAPI is the only thing that reads or writes the database. The browser talks to Supabase only for auth.
 
@@ -191,6 +191,7 @@ On your own machine, make a second bot and run `venv/bin/python -m scripts.teleg
 9. Copy the project URL + publishable key (client) and the connection string, then run `alembic upgrade head` (see "Deploying").
 
 ## Notes
+- **Try the demo** uses Supabase's anonymous sign-ins (Auth -> Sign In / Providers). Each guest gets their own sample flat (`app/modules/demo/`), marked by `users.is_demo`. Routes that reach outside it take `RealUser` instead of `CurrentUser`. Limits are the `DEMO_*` settings.
 - The bot also takes text and voice notes (`app/modules/telegram/chats.py`). It uses the same assistant, daily limits and approval step as the app, and every change goes through the same services. It remembers the last few messages for 15 minutes.
 - Telegram gets the same news as the bell, after it's saved and just before the response (`app/modules/telegram/outbox.py`). If Telegram is down, the update is only in the app. New notifications need a sentence in `telegram/wording.py` too.
 - New Meta businesses can message 250 people per 24 h. Some developers report that Meta refuses login templates (error 2388185) until the business is verified; Meta's docs don't say.

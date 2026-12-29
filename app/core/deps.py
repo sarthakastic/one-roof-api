@@ -46,16 +46,30 @@ async def get_current_user(
     except ValueError:
         raise _unauthorized("Invalid or expired token")
     email = claims.get("email") or None
-    if not phone and not email:
+    # Supabase's guest logins. They only ever get a sample flat.
+    is_guest = claims.get("is_anonymous") is True
+    if not phone and not email and not is_guest:
         raise _unauthorized("Token has no verified phone or email")
 
     try:
-        return await provision_user(db, user_id, phone=phone, email=email)
+        return await provision_user(db, user_id, phone=phone, email=email, is_demo=is_guest)
     except AccountDeletedError:
         raise _unauthorized("This account was deleted")
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+async def get_real_user(user: CurrentUser) -> User:
+    """For anything that would reach outside a visitor's own sample flat."""
+    if user.is_demo:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "This isn't part of the demo. Log in to use it."
+        )
+    return user
+
+
+RealUser = Annotated[User, Depends(get_real_user)]
 
 
 async def get_optional_user(

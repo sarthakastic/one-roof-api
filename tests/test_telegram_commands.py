@@ -269,6 +269,63 @@ async def test_several_changes_at_once(home):
     assert "Rahul asked you: “Milk”" in [m["text"].split("\n")[1] for m in asha.inbox()]
 
 
+async def test_switching_what_was_prepared(home):
+    base, asha, rahul = home
+    item = {"kind": "favor", "title": "Fix the tap", "people": ["Asha"], "date": day(1), "time": "16:00"}
+    card = await rahul.say("Asha ko bolo kal 4 baje tap fix kare", looks_up("add_item", **item))
+    assert labels(card) == ["Approve", "No", "Make it a chore", "Make it an event"]
+
+    chore = await rahul.tap(card, "Make it a chore")
+    assert chore["method"] == "editMessageText"
+    assert chore["text"] == "• New chore, “Fix the tap”, for Asha, tomorrow"
+    assert labels(chore) == ["Approve", "No", "Make it a favor", "Make it an event"]
+    event = await rahul.tap(chore, "Make it an event")
+    assert event["text"] == "• New event, “Fix the tap”, tomorrow, 4:00 pm"
+    # Back where it started, with the person and the time.
+    assert (await rahul.tap(event, "Make it a favor"))["text"] == card["text"]
+    assert (await asha.who.call("GET", f"{base}/requests"))["requests"] == []
+
+    chore = await rahul.tap(card, "Make it a chore")
+    async with get_sessionmaker()() as db:
+        note = (await db.get_one(TelegramChat, uuid.UUID(rahul.who.id))).recent[-1]["text"]
+    assert note == "[Card: New chore, “Fix the tap”, for Asha, tomorrow. not approved yet]"
+    # Someone else's button does nothing.
+    assert "already answered" in (await asha.tap(chore, "Make it an event"))["text"]
+    assert (await rahul.tap(chore, "Approve"))["text"].endswith("✓ Saved.")
+    board = await asha.who.call("GET", f"{base}/chores")
+    [saved] = board["chores"]
+    assert (saved["title"], saved["notes"], saved["people"][0]["name"]) == ("Fix the tap", "At 4:00 pm", "Asha")
+    assert (await asha.who.call("GET", f"{base}/requests"))["requests"] == []
+    assert "already answered" in (await rahul.tap(chore, "Make it an event"))["text"]
+
+
+async def test_switching_one_of_several(home):
+    base, asha, rahul = home
+    calls = [
+        {"kind": "favor", "title": "Milk"},
+        {"kind": "event", "title": "Deep cleaning of the kitchen"},
+    ]
+    parts = [{"functionCall": {"id": str(i), "name": "add_item", "args": a}} for i, a in enumerate(calls)]
+    card = await rahul.say("milk and deep cleaning", reply(*parts))
+    assert "can't add this from here yet" in card["text"] and "needs a date" in card["text"]
+    assert labels(card) == [
+        "Approve", "No", "Milk → chore", "Milk → event", "Deep cleaning o… → chore", "Deep cleaning o… → favor",
+    ]  # fmt: skip
+    both = await rahul.tap(card, "Deep cleaning o… → chore")
+    assert both["text"] == "• New favor, “Milk”, asking everyone\n• New chore, “Deep cleaning of the kitchen”, for anyone, today"
+    assert labels(both)[0] == "Approve all"
+    assert (await rahul.tap(both, "Approve all"))["text"].count("✓ Saved.") == 2
+
+
+async def test_made_up_switches(home):
+    base, asha, rahul = home
+    await add_chore(base, asha.who, "Bins", rahul.who)
+    card = await rahul.say("bins done", looks_up("move_chore", chore="Bins", to="done"))
+    id_ = card["reply_markup"]["inline_keyboard"][0][0]["callback_data"].split(":")[2]
+    for data in (f"p:event:{id_}:0", f"p:event:{id_}:7", f"p:event:{id_}:-1", f"p:away:{id_}:0", f"p:event:{id_}:x"):
+        assert "doesn't work any more" in (await rahul.tap_data(data))["text"], data
+
+
 async def test_questions_get_an_answer_and_the_chat_is_remembered_briefly(home):
     base, asha, rahul = home
     answer = await rahul.say("who is home?", says("Everyone is home."))

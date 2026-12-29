@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 LINK_LIFETIME = timedelta(minutes=10)
 
-HOW_TO_CONNECT = "To connect, open Account settings in One Roof and tap Connect Telegram."
+HOW_TO_CONNECT = "To connect, open My account in One Roof and tap Connect Telegram."
 EXPIRED = "This link has expired or was already used. " + HOW_TO_CONNECT
 STOPPED = "Disconnected. You won't get any more updates here."
 HELP = """\
@@ -52,7 +52,7 @@ def _mine(user: User) -> Any:
 async def get_status(db: AsyncSession, user: User) -> TelegramStatus:
     found = await db.scalar(select(UserIntegration.id).where(*_mine(user)))
     return TelegramStatus(
-        available=bool(get_settings().telegram_bot_token), connected=found is not None
+        available=bool(get_settings().telegram_bot_token) and not user.is_demo, connected=found is not None
     )
 
 

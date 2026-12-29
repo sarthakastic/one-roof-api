@@ -31,7 +31,6 @@ MAX_VOICE_SECONDS = 60
 MAX_VOICE_BYTES = 2_000_000
 # The same as the text box in the app.
 MAX_QUESTION = 300
-WAITING = "not approved yet"
 
 NO_FLAT = "You're not in a flat yet. Open One Roof to create or join one."
 NOT_WORDS = "Send me a text or a voice note, like “bartan ho gaye” or “what's due today?”"
@@ -132,32 +131,23 @@ async def _reply(
     question: str,
     answer: AssistantAnswer,
 ) -> dict[str, Any]:
-    ready = [p for p in answer.proposals if not cards.missing(p)]
-    unfinished = [p for p in answer.proposals if cards.missing(p)]
-    lines = [f"• {cards.describe(p, answer.today)}" for p in ready]
-    parts = [answer.text, "\n".join(lines)]
-    parts += [f"I can't add this from here yet:\n• {cards.describe(p, answer.today)}\n{cards.missing(p)}" for p in unfinished]
+    proposals = answer.proposals
     rows = []
     now = datetime.now(timezone.utc)
-    if ready:
-        proposal = TelegramProposal(
-            id=uuid.uuid4(),
-            user_id=user_id,
-            workspace_id=workspace_id,
-            proposals=cards.PROPOSALS.dump_python(ready, mode="json"),
-            created_at=now,
+    if proposals:
+        id_ = uuid.uuid4()
+        rows = cards.to_rows(proposals, id_)
+    if rows:
+        db.add(
+            TelegramProposal(
+                id=id_,
+                user_id=user_id,
+                workspace_id=workspace_id,
+                proposals=cards.PROPOSALS.dump_python(proposals, mode="json"),
+                created_at=now,
+            )
         )
-        db.add(proposal)
-        label = "Approve" if len(ready) == 1 else "Approve all"
-        rows = [[button(label, "p", "yes", proposal.id), button("No", "p", "no", proposal.id)]]
-
-    # The assistant knows this way of writing cards from the app's own chat.
-    notes = [f"[Card: {cards.describe(p, answer.today)}. {WAITING}]" for p in ready]
-    notes += [
-        f"[Not a card, so it can't be approved here: {cards.describe(p, answer.today)}. "
-        f"{cards.missing(p)}]"
-        for p in unfinished
-    ]
+    notes = [cards.to_note(p, answer.today) for p in proposals]
     said = "\n".join(filter(None, [answer.text, *notes])) or "(nothing)"
     latest = [
         *recent,
@@ -170,6 +160,7 @@ async def _reply(
         .values(recent=latest[-REMEMBERED:], recent_at=now)
     )
     await db.commit()
+    parts = [answer.text, cards.to_text(proposals, answer.today)]
     return client.message(chat_id, before + "\n\n".join(filter(None, parts)), *rows)
 
 
@@ -186,7 +177,14 @@ async def settle_cards(db: AsyncSession, user_id: uuid.UUID, outcome: str) -> No
     """Lets the assistant know what became of its cards. The caller commits."""
     chat = await db.get(TelegramChat, user_id, populate_existing=True, with_for_update=True)
     if chat:
-        chat.recent = [m | {"text": m["text"].replace(WAITING, outcome)} for m in chat.recent]
+        chat.recent = [m | {"text": m["text"].replace(cards.WAITING, outcome)} for m in chat.recent]
+
+
+async def rewrite_card(db: AsyncSession, user_id: uuid.UUID, old: str, new: str) -> None:
+    """Lets the assistant know a card was switched to another kind. The caller commits."""
+    chat = await db.get(TelegramChat, user_id, populate_existing=True, with_for_update=True)
+    if chat:
+        chat.recent = [m | {"text": m["text"].replace(old, new)[:2000]} for m in chat.recent]
 
 
 async def _first_time(db: AsyncSession, user_id: uuid.UUID, update_id: int | None) -> bool:

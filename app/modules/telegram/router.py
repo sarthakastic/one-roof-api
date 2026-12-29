@@ -5,7 +5,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request, status
 
 from app.core.config import get_settings
-from app.core.deps import CurrentUser, DbSession
+from app.core.deps import CurrentUser, DbSession, RealUser
 from app.modules.telegram import service
 from app.modules.telegram.client import webhook_secret
 from app.modules.telegram.schemas import TelegramLink, TelegramStatus
@@ -19,7 +19,7 @@ async def get_status(user: CurrentUser, db: DbSession) -> TelegramStatus:
 
 
 @router.post("/me/telegram/link")
-async def create_link(user: CurrentUser, db: DbSession) -> TelegramLink:
+async def create_link(user: RealUser, db: DbSession) -> TelegramLink:
     return await service.create_link(db, user)
 
 

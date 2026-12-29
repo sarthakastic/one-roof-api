@@ -15,7 +15,12 @@ class AccountDeletedError(Exception):
 
 
 async def provision_user(
-    db: AsyncSession, user_id: uuid.UUID, *, phone: str | None = None, email: str | None = None
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    *,
+    phone: str | None = None,
+    email: str | None = None,
+    is_demo: bool = False,
 ) -> User:
     """Create or sync the app user for a verified Supabase identity.
 
@@ -34,7 +39,7 @@ async def provision_user(
         raise AccountDeletedError
 
     if user is None:
-        user = User(id=user_id, last_seen_at=now)
+        user = User(id=user_id, is_demo=is_demo, last_seen_at=now)
         db.add(user)
         await db.flush()
         await db.refresh(user, ["integrations"])
@@ -99,6 +104,7 @@ def to_me_response(user: User) -> MeResponse:
         name=user.name,
         avatar_url=user.avatar_url,
         needs_profile=user.needs_profile,
+        is_demo=user.is_demo,
         whatsapp=WhatsAppStatus(
             verified_at=whatsapp.verified_at if whatsapp else None,
             opted_in=bool(whatsapp and whatsapp.opted_in_at and not whatsapp.opted_out_at),

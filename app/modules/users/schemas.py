@@ -20,6 +20,7 @@ class MeResponse(BaseModel):
     name: str | None
     avatar_url: str | None
     needs_profile: bool
+    is_demo: bool
     whatsapp: WhatsAppStatus
 
 

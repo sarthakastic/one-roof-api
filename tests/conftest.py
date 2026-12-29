@@ -22,6 +22,10 @@ os.environ.update(
     AI_DAILY_LIMIT="3",
     AI_ASSISTANT_DAILY_LIMIT="3",
     AI_VOICE_DAILY_LIMIT="3",
+    DEMO_DAILY_LIMIT="3",
+    DEMO_CHANGE_LIMIT="20",
+    DEMO_AI_LIMIT="2",
+    DEMO_AI_TOTAL_LIMIT="3",
     ALLOWED_COUNTRY_CODES="+91",
 )
 
@@ -62,6 +66,7 @@ def make_token(
     phone: str = "919812345678",
     *,
     email: str = "",
+    guest: bool = False,
     aud: str = "authenticated",
     iss: str = ISSUER,
     expires_in: int = 3600,
@@ -75,6 +80,7 @@ def make_token(
         "aud": aud,
         "iss": iss,
         "role": "authenticated",
+        "is_anonymous": guest,
         "iat": now,
         "exp": now + expires_in,
     }

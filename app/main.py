@@ -14,6 +14,7 @@ from app.modules.auth_hooks.router import router as auth_hooks_router
 from app.modules.availability.router import router as availability_router
 from app.modules.calendar.router import router as calendar_router
 from app.modules.chores.router import router as chores_router
+from app.modules.demo.router import router as demo_router
 from app.modules.invites.router import router as invites_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.requests.router import router as requests_router
@@ -59,6 +60,7 @@ def create_app() -> FastAPI:
         return {"status": "ok"}
 
     app.include_router(users_router)
+    app.include_router(demo_router)
     app.include_router(workspaces_router)
     app.include_router(chores_router)
     app.include_router(availability_router)

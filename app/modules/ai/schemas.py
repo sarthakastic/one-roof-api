@@ -108,6 +108,8 @@ class DraftProposal(BaseModel):
     type: Literal["draft"] = "draft"
     draft: Draft
     people: list[PersonRef]
+    # What was first prepared, once it has been switched to another kind.
+    original: "DraftProposal | None" = None
 
 
 Proposal = Annotated[TurnProposal | FavorProposal | DraftProposal, Field(discriminator="type")]

@@ -27,7 +27,9 @@ async def check_change_limit(db: AsyncSession, user: User) -> None:
             ActivityLog.created_at > datetime.now(timezone.utc) - timedelta(days=1),
         )
     )
-    if (changes or 0) >= get_settings().daily_change_limit:
+    settings = get_settings()
+    limit = settings.demo_change_limit if user.is_demo else settings.daily_change_limit
+    if (changes or 0) >= limit:
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,
             "You've made a lot of changes today. Please try again tomorrow.",

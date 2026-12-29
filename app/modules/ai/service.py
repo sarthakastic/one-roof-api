@@ -217,13 +217,27 @@ async def _start_call(
     """Record the call before making it, so several at once can't slip past the daily limit."""
     # Also lets one person's calls through one at a time while they are counted.
     await db.execute(select(User.id).where(User.id == user.id).with_for_update())
+    since = _now() - timedelta(days=1)
+    if user.is_demo:
+        limit = min(limit, get_settings().demo_ai_limit)
+        everyone = await db.scalar(
+            select(func.count())
+            .select_from(AiCall)
+            .join(User, User.id == AiCall.user_id)
+            .where(User.is_demo, AiCall.created_at > since)
+        )
+        if (everyone or 0) >= get_settings().demo_ai_total_limit:
+            raise HTTPException(
+                status.HTTP_429_TOO_MANY_REQUESTS,
+                "The demo has used up its AI for today. Everything else still works.",
+            )
     used = await db.scalar(
         select(func.count())
         .select_from(AiCall)
         .where(
             AiCall.user_id == user.id,
             AiCall.feature == feature,
-            AiCall.created_at > _now() - timedelta(days=1),
+            AiCall.created_at > since,
         )
     )
     if (used or 0) >= limit:

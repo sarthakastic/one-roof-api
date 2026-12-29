@@ -2,7 +2,7 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, Enum, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, String, Text, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -24,6 +24,11 @@ class User(TimestampMixin, Base):
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Personal details are gone, but the row stays because the flats' history points to it.
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    # Someone trying a sample flat without logging in, or one of its made-up flatmates.
+    is_demo: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
 
     integrations: Mapped[list["UserIntegration"]] = relationship(
         back_populates="user", cascade="all, delete-orphan", lazy="selectin"

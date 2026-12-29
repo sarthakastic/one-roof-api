@@ -46,6 +46,13 @@ class Settings(BaseSettings):
     requests_per_minute: int = 300
     # History entries one person can add over 24 hours, across all their flats.
     daily_change_limit: int = 300
+    # Sample flats made over 24 hours, for people trying One Roof without logging in.
+    demo_daily_limit: int = 100
+    # Changes one of them can make, and how often they can use each AI feature, over 24 hours.
+    demo_change_limit: int = 60
+    demo_ai_limit: int = 5
+    # All of them together, so the demo can't use up the AI the real flats share.
+    demo_ai_total_limit: int = 80
     # Behind a proxy, the header it sets to the visitor's address. Must be one visitors can't fake.
     client_ip_header: str = ""
 

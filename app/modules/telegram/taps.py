@@ -13,6 +13,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_sessionmaker
 from app.modules.activity.limits import check_change_limit
+from app.modules.ai.schemas import DraftKind, DraftProposal
+from app.modules.ai.switch import KINDS, can_switch, switch
 from app.modules.chores.models import Chore, ChoreTurn, TurnStatus
 from app.modules.chores.schemas import CoverAnswer, TurnUpdate
 from app.modules.chores.service import answer_cover, update_turn
@@ -30,6 +32,7 @@ from app.modules.workspaces.service import require_member
 
 logger = logging.getLogger(__name__)
 
+ANSWERED = "This was already answered, or is too old. Please ask again."
 PROPOSAL_LIFETIME = timedelta(days=1)
 # Trying again won't help, so the buttons go.
 FINAL = (status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND, status.HTTP_409_CONFLICT)
@@ -38,6 +41,8 @@ FINAL = (status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND, status.HTTP_409_C
 class Result(NamedTuple):
     text: str
     rows: list[Row] = []
+    # The part of the message this takes the place of. Otherwise it's added at the end.
+    instead_of: str | None = None
 
 
 def _gone(what: str) -> HTTPException:
@@ -53,7 +58,7 @@ async def handle_tap(db: AsyncSession, tap: dict[str, Any]) -> dict[str, Any] | 
     chat_id = str(chat["id"])
     user = await owner(db, chat_id)
     if user is None:
-        return _alert(tap, "This chat isn't connected any more. Connect it in Account settings.")
+        return _alert(tap, "This chat isn't connected any more. Connect it in My account.")
 
     kind, *rest = str(tap.get("data") or "").split(":")
     try:
@@ -81,10 +86,18 @@ async def handle_tap(db: AsyncSession, tap: dict[str, Any]) -> dict[str, Any] | 
         "method": "editMessageText",
         "chat_id": chat_id,
         "message_id": message["message_id"],
-        "text": f"{before}\n\n{result.text}"[-client.MAX_TEXT :],
+        "text": _with_result(before, result)[-client.MAX_TEXT :],
         "link_preview_options": {"is_disabled": True},
         "reply_markup": keyboard(*result.rows),
     }
+
+
+def _with_result(before: str, result: Result) -> str:
+    if result.instead_of and result.instead_of in before:
+        # The last one, because the person's own words come before the cards.
+        start, _, end = before.rpartition(result.instead_of)
+        return f"{start}{result.text}{end}"
+    return f"{before}\n\n{result.text}"
 
 
 def _alert(tap: dict[str, Any], text: str) -> dict[str, Any]:
@@ -173,7 +186,11 @@ async def _cover(db: AsyncSession, user: User, answer: str, notification_id: str
     return Result("✓ Okay, I'll ask someone else.")
 
 
-async def _proposal(db: AsyncSession, user: User, answer: str, proposal_id: str) -> Result:
+async def _proposal(
+    db: AsyncSession, user: User, answer: str, proposal_id: str, index: str | None = None
+) -> Result:
+    if index is not None:
+        return await _switch(db, user, DraftKind(answer), uuid.UUID(proposal_id), int(index))
     if answer not in ("yes", "no"):
         raise ValueError
     if answer == "yes":
@@ -191,19 +208,49 @@ async def _proposal(db: AsyncSession, user: User, answer: str, proposal_id: str)
         )
     ).first()
     if taken is None:
-        raise _gone("This was already answered, or is too old. Please ask again.")
+        raise _gone(ANSWERED)
     outcome = "approved and saved" if answer == "yes" else "turned down"
     await chats.settle_cards(db, user.id, outcome)
     await db.commit()
     if answer == "no":
         return Result("Okay, nothing was changed.")
 
-    proposals = cards.PROPOSALS.validate_python(taken.proposals)
+    proposals = cards.ready(cards.PROPOSALS.validate_python(taken.proposals))
     lines = [await _save(user.id, taken.workspace_id, p) for p in proposals]
     if len(lines) == 1:
         return Result(lines[0])
     names = [getattr(p, "title", None) or (p.request if p.type == "favor" else p.draft).title for p in proposals]
     return Result("\n".join(f"{line} ({name})" for line, name in zip(lines, names)))
+
+
+async def _switch(
+    db: AsyncSession, user: User, to: DraftKind, proposal_id: uuid.UUID, index: int
+) -> Result:
+    """Make a prepared favor a chore, and so on. It still has to be approved."""
+    asked = await db.scalar(
+        select(TelegramProposal)
+        .where(
+            TelegramProposal.id == proposal_id,
+            TelegramProposal.user_id == user.id,
+            TelegramProposal.created_at > datetime.now(timezone.utc) - PROPOSAL_LIFETIME,
+        )
+        .with_for_update()
+    )
+    if asked is None:
+        raise _gone(ANSWERED)
+    today = chats.today_in(await db.get_one(Workspace, asked.workspace_id))
+    old = cards.PROPOSALS.validate_python(asked.proposals)
+    if to not in KINDS or not 0 <= index < len(old):
+        raise ValueError
+    card = old[index]
+    if not isinstance(card, DraftProposal) or not can_switch(card.draft):
+        raise ValueError
+    new = [*old]
+    new[index] = switch(card, to, user.id, today)
+    asked.proposals = cards.PROPOSALS.dump_python(new, mode="json")
+    await chats.rewrite_card(db, user.id, cards.to_note(card, today), cards.to_note(new[index], today))
+    await db.commit()
+    return Result(cards.to_text(new, today), cards.to_rows(new, proposal_id), cards.to_text(old, today))
 
 
 async def _save(user_id: uuid.UUID, workspace_id: uuid.UUID, proposal: Any) -> str:

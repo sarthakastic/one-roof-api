@@ -14,6 +14,10 @@ from pydantic import BaseModel, BeforeValidator
 from app.modules.ai.schemas import Draft, DraftKind
 from app.modules.chores.models import Repeat
 
+# Also known to switch.py, and to switch-kind.ts in the client.
+ONE_PERSON_CHORE = "A one-time chore can only go to one person."
+ONE_PERSON_FAVOR = "You can ask one person or everyone, so this asks everyone."
+
 WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 
 _NULLABLE = {"type": ["string", "null"]}
@@ -223,7 +227,7 @@ def to_draft(
             days = {WEEKDAYS.index(d) for d in answer.weekdays}
             draft.weekdays = sorted(days) or [(draft.date or today).weekday()]
         if answer.repeat is Repeat.once and len(people) > 1:
-            warnings.append("A one-time chore can only go to one person.")
+            warnings.append(ONE_PERSON_CHORE)
         else:
             draft.people = people
     else:
@@ -239,6 +243,6 @@ def to_draft(
             if len(others) == 1:
                 draft.people = others
             elif others:
-                warnings.append("You can ask one person or everyone, so this asks everyone.")
+                warnings.append(ONE_PERSON_FAVOR)
     draft.warnings = warnings
     return draft
