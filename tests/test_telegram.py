@@ -1,3 +1,4 @@
+import itertools
 import json
 import logging
 import uuid
@@ -26,17 +27,20 @@ def bot():
     with respx.mock(assert_all_called=False) as mock:
         mock.delete(url__startswith="https://test-project.supabase.co/").respond(json={})
         mock.post(f"{BOT}/getMe").respond(json={"ok": True, "result": {"username": "FlatBot"}})
+        for method in ("sendChatAction", "answerCallbackQuery"):
+            mock.post(f"{BOT}/{method}").respond(json={"ok": True, "result": True})
         yield mock.post(f"{BOT}/sendMessage").respond(json={"ok": True, "result": {}})
 
 
 @pytest.fixture
 def say(client):
     """Send the bot something, the way Telegram passes it on."""
+    numbers = itertools.count(1)
 
     async def send(text, chat=77, kind="private", secret=None):
         r = await client.post(
             "/webhooks/telegram",
-            json={"update_id": 1, "message": {"chat": {"id": chat, "type": kind}, "text": text}},
+            json={"update_id": next(numbers), "message": {"chat": {"id": chat, "type": kind}, "text": text}},
             headers={"X-Telegram-Bot-Api-Secret-Token": secret or telegram.webhook_secret()},
         )
         assert r.status_code == 200, r.text
@@ -82,8 +86,9 @@ async def test_connecting_then_hearing_news(flat, say, bot):
     [message] = sent(bot)
     assert message["chat_id"] == "77"
     assert message["text"] == "Sunrise 402\nAsha needs a hand: “Buy milk”"
-    [[button]] = message["reply_markup"]["inline_keyboard"]
-    assert button["url"] == "https://flat.example"
+    [[helping], [link]] = message["reply_markup"]["inline_keyboard"]
+    assert helping["text"] == "I'll help"
+    assert link["url"] == "https://flat.example"
     # Asha isn't connected, and nobody hears about what they did themselves.
     await ask(rahul, flat_id)
     assert len(bot.calls) == 1
@@ -143,7 +148,7 @@ async def test_other_messages(flat, say):
     assert await say(f"/start {code}", chat=-5, kind="group") == {}
     assert not await connected(rahul)
     await say(f"/start {code}")
-    assert "only send you updates" in (await say("bartan ho gaye"))["text"]
+    assert "bartan ho gaye" in (await say("/help"))["text"]
 
 
 async def test_webhook_needs_the_secret(client, monkeypatch):
@@ -203,7 +208,7 @@ async def test_blocking_the_bot_disconnects(flat, say, bot):
 async def test_only_saved_news_is_sent(flat, say, bot):
     flat_id, asha, rahul = flat
     await connect(rahul, say)
-    news = outbox.News(uuid.UUID(rahul.id), "x", {"actor_name": "A", "workspace_name": "F"})
+    news = Notification(user_id=uuid.UUID(rahul.id), action="x", data={})
     box: list = []
     token = outbox._outbox.set(box)
     try:

@@ -7,18 +7,18 @@ it, because a serverless host may stop the process as soon as the response is ou
 
 import asyncio
 import logging
-import uuid
 from contextvars import ContextVar
-from typing import Any, NamedTuple
 
-from sqlalchemy import delete, event, select
+from sqlalchemy import event, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.config import get_settings
 from app.core.db import get_sessionmaker
-from app.modules.telegram import client
+from app.modules.notifications.models import Notification
+from app.modules.telegram import client, links
+from app.modules.telegram.buttons import for_notification
 from app.modules.telegram.wording import describe
 from app.modules.users.models import IntegrationProvider, UserIntegration
 
@@ -29,16 +29,10 @@ DELIVERY_SECONDS = 4
 _KEY = "telegram"
 
 
-class News(NamedTuple):
-    user_id: uuid.UUID
-    action: str
-    data: dict[str, Any]
+_outbox: ContextVar[list[Notification] | None] = ContextVar("telegram_outbox", default=None)
 
 
-_outbox: ContextVar[list[News] | None] = ContextVar("telegram_outbox", default=None)
-
-
-def queue(db: AsyncSession, news: News) -> None:
+def queue(db: AsyncSession, news: Notification) -> None:
     db.info.setdefault(_KEY, []).append(news)
 
 
@@ -63,7 +57,7 @@ class DeliverToTelegram:
             await self.app(scope, receive, send)
             return
 
-        outbox: list[News] = []
+        outbox: list[Notification] = []
         token = _outbox.set(outbox)
 
         async def send_after_delivery(message: Message) -> None:
@@ -79,7 +73,7 @@ class DeliverToTelegram:
             _outbox.reset(token)
 
 
-async def deliver(news: list[News]) -> None:
+async def deliver(news: list[Notification]) -> None:
     """Best effort. The change is already saved and shows in the app, so nothing here may fail it."""
     try:
         async with asyncio.timeout(DELIVERY_SECONDS):
@@ -91,7 +85,7 @@ async def deliver(news: list[News]) -> None:
         logger.error("Couldn't send updates to Telegram: %s", type(exc).__name__)
 
 
-async def _deliver(news: list[News]) -> None:
+async def _deliver(news: list[Notification]) -> None:
     async with get_sessionmaker()() as db:
         rows = await db.execute(
             select(UserIntegration.user_id, UserIntegration.external_id).where(
@@ -101,25 +95,26 @@ async def _deliver(news: list[News]) -> None:
         )
         chats = {user_id: chat_id for user_id, chat_id in rows}
     # The connection is back before the slow part.
-    mail = [(chats[n.user_id], describe(n.action, n.data)) for n in news if n.user_id in chats]
-    blocked = {chat for chat in await asyncio.gather(*(_send(*m) for m in mail)) if chat}
+    mail = [
+        client.message(chats[n.user_id], describe(n.action, n.data), *for_notification(n))
+        for n in news
+        if n.user_id in chats
+    ]
+    blocked = {chat for chat in await asyncio.gather(*(_send(m) for m in mail)) if chat}
     if blocked:
         async with get_sessionmaker()() as db:
-            await db.execute(
-                delete(UserIntegration).where(
-                    UserIntegration.provider == IntegrationProvider.telegram,
-                    UserIntegration.external_id.in_(blocked),
-                )
-            )
+            for user_id, chat_id in chats.items():
+                if chat_id in blocked:
+                    await links.disconnect(db, user_id)
             await db.commit()
 
 
-async def _send(chat_id: str, text: str) -> str | None:
+async def _send(message: dict) -> str | None:
     """Returns the chat if it doesn't want messages any more."""
     try:
-        await client.call("sendMessage", **client.message(chat_id, text))
+        await client.send(message)
     except client.TelegramError as exc:
         if exc.blocked:
-            return chat_id
+            return message["chat_id"]
         logger.warning("Telegram didn't take an update: %s", exc)
     return None

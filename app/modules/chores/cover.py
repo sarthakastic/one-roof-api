@@ -120,6 +120,11 @@ async def ask_for_cover(
             at=now,
             titles=list(dict.fromkeys(titles[t.chore_id] for t in group)),
             count=len(group),
+            # Enough to find these turns again from a button in Telegram.
+            away_id=str(away_id),
+            chore_ids=sorted({str(t.chore_id) for t in group}),
+            first=group[0].due_date.isoformat(),
+            last=group[-1].due_date.isoformat(),
         )
 
 

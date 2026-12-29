@@ -157,7 +157,7 @@ When you deploy, add the real domain to the origin in step 1 and its `/auth/call
 2. Tell Telegram where the API is, once per address or new token:
 
    ```bash
-   venv/bin/python -m scripts.telegram set-webhook https://<api>
+   venv/bin/python -m scripts.telegram set-webhook https://<api>   # again when the bot learns new things
    venv/bin/python -m scripts.telegram check
    ```
 
@@ -191,6 +191,7 @@ On your own machine, make a second bot and run `venv/bin/python -m scripts.teleg
 9. Copy the project URL + publishable key (client) and the connection string, then run `alembic upgrade head` (see "Deploying").
 
 ## Notes
+- The bot also takes text and voice notes (`app/modules/telegram/chats.py`). It uses the same assistant, daily limits and approval step as the app, and every change goes through the same services. It remembers the last few messages for 15 minutes.
 - Telegram gets the same news as the bell, after it's saved and just before the response (`app/modules/telegram/outbox.py`). If Telegram is down, the update is only in the app. New notifications need a sentence in `telegram/wording.py` too.
 - New Meta businesses can message 250 people per 24 h. Some developers report that Meta refuses login templates (error 2388185) until the business is verified; Meta's docs don't say.
 - OTPs are never stored or logged. `whatsapp_message_logs` records only message ids and delivery status.

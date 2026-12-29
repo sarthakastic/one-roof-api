@@ -39,6 +39,5 @@ async def receive_webhook(request: Request, db: DbSession) -> dict[str, Any]:
         update = json.loads(await request.body())
     except ValueError:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Invalid JSON")
-    reply = await service.handle_update(db, update)
-    # Telegram runs a method named in the answer, which saves a call back to it.
-    return {"method": "sendMessage", **reply} if reply else {}
+    # Telegram runs the method named in the answer, which saves a call back to it.
+    return await service.handle_update(db, update) or {}

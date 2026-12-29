@@ -4,23 +4,21 @@ import datetime as dt
 from typing import Any
 
 
-def _join(parts: list[str]) -> str:
+def join(parts: list[str]) -> str:
     return "".join(parts) if len(parts) < 2 else f"{', '.join(parts[:-1])} and {parts[-1]}"
 
 
-def _day(date: str) -> str:
-    day = dt.date.fromisoformat(date)
-    return f"{day:%a}, {day.day} {day:%b}"
+def day(date: dt.date) -> str:
+    return f"{date:%a}, {date.day} {date:%b}"
 
 
-def _clock(time: str) -> str:
-    at = dt.time.fromisoformat(time)
+def clock(at: dt.time) -> str:
     return f"{at.hour % 12 or 12}:{at:%M} {'am' if at.hour < 12 else 'pm'}"
 
 
 def _event(action: str, data: dict[str, Any], who: str) -> str:
     title = f"“{data['title']}”"
-    when = _day(data["date"]) + (f", {_clock(data['time'])}" if data.get("time") else "")
+    when = day(dt.date.fromisoformat(data["date"])) + (f", {clock(dt.time.fromisoformat(data['time']))}" if data.get("time") else "")
     if action == "event.added":
         return f"{who} added {title} for {when}"
     if action == "event.cancelled":
@@ -34,7 +32,7 @@ def _event(action: str, data: dict[str, Any], who: str) -> str:
         parts.append(f"moved {it} to {when}")
     if "notes" in changes:
         parts.append(f"changed the notes for {it}")
-    return f"{who} {_join(parts)}"
+    return f"{who} {join(parts)}"
 
 
 def _sentence(action: str, data: dict[str, Any]) -> str:
@@ -42,7 +40,7 @@ def _sentence(action: str, data: dict[str, Any]) -> str:
     if action.startswith("event."):
         return _event(action, data, who)
     title, member = data.get("title"), data.get("member_name")
-    quoted, titles = f"“{title}”", _join(data.get("titles", []))
+    quoted, titles = f"“{title}”", join(data.get("titles", []))
     turns = f" ({data['count']} turns)" if data.get("count", 1) > 1 else ""
     sentences = {
         "request.created": f"{who} needs a hand: {quoted}",
@@ -65,7 +63,7 @@ def _sentence(action: str, data: dict[str, Any]) -> str:
     }
     text = sentences.get(action, f"Something changed in {flat}")
     if action == "chore.given" and data.get("due_date"):
-        text += f", due {_day(data['due_date'])}"
+        text += f", due {day(dt.date.fromisoformat(data['due_date']))}"
     return text
 
 

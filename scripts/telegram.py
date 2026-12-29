@@ -12,10 +12,15 @@ import sys
 
 from app.core.config import get_settings
 from app.core.db import get_sessionmaker
-from app.modules.telegram.client import TelegramError, bot_username, call, webhook_secret
+from app.modules.telegram.client import TelegramError, bot_username, call, send, webhook_secret
 from app.modules.telegram.service import handle_update
 
-UPDATES = ["message"]
+UPDATES = ["message", "callback_query"]
+COMMANDS = {
+    "help": "What you can say",
+    "flat": "Pick the flat your messages are about",
+    "stop": "Stop updates and disconnect",
+}
 
 
 async def check() -> None:
@@ -34,7 +39,7 @@ async def set_webhook(api: str) -> None:
         sys.exit("The address must start with https://")
     url = f"{api.rstrip('/')}/webhooks/telegram"
     await call("setWebhook", url=url, secret_token=webhook_secret(), allowed_updates=UPDATES)
-    commands = [{"command": "stop", "description": "Stop updates and disconnect"}]
+    commands = [{"command": c, "description": d} for c, d in COMMANDS.items()]
     await call("setMyCommands", commands=commands)
     print(f"Telegram now sends messages to {url}")
 
@@ -53,7 +58,7 @@ async def poll() -> None:
             async with get_sessionmaker()() as db:
                 reply = await handle_update(db, update)
             if reply:
-                await call("sendMessage", **reply)
+                await send(reply)
         if not updates:
             await asyncio.sleep(1)
 

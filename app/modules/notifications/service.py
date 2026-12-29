@@ -27,16 +27,15 @@ def notify(
     """Tell people about something, in the caller's transaction. Never the person who did it."""
     data = {"actor_name": display_name(actor), "workspace_name": workspace.name, **data}
     for user_id in set(to) - {None, actor.id}:
-        db.add(
-            Notification(
-                user_id=user_id,
-                workspace_id=workspace.id,
-                action=action,
-                data=data,
-                created_at=at,
-            )
+        notification = Notification(
+            user_id=user_id,
+            workspace_id=workspace.id,
+            action=action,
+            data=data,
+            created_at=at,
         )
-        outbox.queue(db, outbox.News(user_id, action, data))
+        db.add(notification)
+        outbox.queue(db, notification)
 
 
 async def list_notifications(
