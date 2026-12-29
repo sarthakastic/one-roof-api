@@ -15,6 +15,8 @@ os.environ.update(
     WA_ACCESS_TOKEN="test-token",
     WA_APP_SECRET="test-app-secret",
     WA_VERIFY_TOKEN="test-verify-token",
+    TELEGRAM_BOT_TOKEN="123:test-bot-token",
+    CORS_ORIGINS="https://flat.example,http://localhost:3000",
     GEMINI_API_KEY="test-gemini-key",
     GEMINI_MODEL="gemini-test",
     AI_DAILY_LIMIT="3",

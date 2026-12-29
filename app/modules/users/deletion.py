@@ -4,11 +4,12 @@ from datetime import datetime, timezone
 
 import httpx
 from fastapi import HTTPException, status
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.modules.availability.models import AwayPeriod
+from app.modules.telegram.models import TelegramLinkCode
 from app.modules.users.models import User
 from app.modules.whatsapp.models import WhatsAppMessageLog
 from app.modules.workspaces.models import Workspace, WorkspaceMember
@@ -66,6 +67,7 @@ async def delete_account(db: AsyncSession, user: User) -> None:
             .values(to_phone="deleted")
             .execution_options(synchronize_session=False)
         )
+    await db.execute(delete(TelegramLinkCode).where(TelegramLinkCode.user_id == user.id))
     user.integrations.clear()
     user.name = user.email = user.phone = user.phone_verified_at = user.avatar_url = None
     user.deleted_at = datetime.now(timezone.utc)

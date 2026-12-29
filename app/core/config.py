@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     ai_assistant_daily_limit: int = 40
     ai_voice_daily_limit: int = 40
 
+    # From @BotFather. Empty turns Telegram off.
+    telegram_bot_token: str = ""
+
     # Only used to remove someone's login when they delete their account.
     supabase_secret_key: str = ""
 
@@ -55,6 +58,11 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return [item.strip() for item in value.split(",") if item.strip()]
         return value
+
+    @property
+    def site_url(self) -> str:
+        """The website: the first address allowed to call the API."""
+        return self.cors_origins[0] if self.cors_origins else ""
 
     @property
     def supabase_issuer(self) -> str:

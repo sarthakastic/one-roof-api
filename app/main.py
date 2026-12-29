@@ -17,11 +17,15 @@ from app.modules.chores.router import router as chores_router
 from app.modules.invites.router import router as invites_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.requests.router import router as requests_router
+from app.modules.telegram.outbox import DeliverToTelegram
+from app.modules.telegram.router import router as telegram_router
 from app.modules.users.router import router as users_router
 from app.modules.whatsapp.router import router as whatsapp_router
 from app.modules.workspaces.router import router as workspaces_router
 
 logging.basicConfig(level=logging.INFO)
+# It logs every address it calls, and Telegram puts the bot's token in the address.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 def create_app() -> FastAPI:
@@ -34,6 +38,7 @@ def create_app() -> FastAPI:
     )
     app.add_exception_handler(RequestValidationError, invalid_input)
     # The last one added runs outermost, so CORS headers also reach error responses.
+    app.add_middleware(DeliverToTelegram)
     app.add_middleware(UnhandledErrorMiddleware)
     app.add_middleware(
         RateLimitMiddleware,
@@ -64,6 +69,7 @@ def create_app() -> FastAPI:
     app.include_router(invites_router)
     app.include_router(auth_hooks_router)
     app.include_router(whatsapp_router)
+    app.include_router(telegram_router)
     return app
 
 

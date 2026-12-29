@@ -8,6 +8,7 @@ from app.modules.chores.models import Chore, ChoreRotation, ChoreTurn
 from app.modules.invites.models import WorkspaceInvite
 from app.modules.notifications.models import Notification
 from app.modules.requests.models import FavorRequest
+from app.modules.telegram.models import TelegramLinkCode
 from app.modules.users.models import User, UserIntegration
 from app.modules.whatsapp.models import WhatsAppMessageLog
 from app.modules.workspaces.models import Workspace, WorkspaceMember
@@ -24,6 +25,7 @@ __all__ = [
     "FlatEvent",
     "Notification",
     "Presence",
+    "TelegramLinkCode",
     "User",
     "UserIntegration",
     "WhatsAppMessageLog",

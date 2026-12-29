@@ -36,6 +36,8 @@ class User(TimestampMixin, Base):
 
 class IntegrationProvider(str, enum.Enum):
     whatsapp = "whatsapp"
+    # external_id is the private chat with the bot.
+    telegram = "telegram"
 
 
 class UserIntegration(TimestampMixin, Base):

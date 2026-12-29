@@ -134,7 +134,7 @@ Runs on Vercel, which finds `app/main.py` by itself. `vercel.json` picks Mumbai,
      DATABASE_URL='<session pooler address>' venv/bin/alembic upgrade head
      ```
 
-2. Set these on Vercel, for **Production** only: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SEND_SMS_HOOK_SECRET`, `GEMINI_API_KEY` (optional), `CORS_ORIGINS` (the website's address), and `CLIENT_IP_HEADER=x-forwarded-for`, which Vercel sets itself.
+2. Set these on Vercel, for **Production** only: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SEND_SMS_HOOK_SECRET`, `GEMINI_API_KEY` and `TELEGRAM_BOT_TOKEN` (optional), `CORS_ORIGINS` (the website's address), and `CLIENT_IP_HEADER=x-forwarded-for`, which Vercel sets itself.
 3. Open `/health`. It answers `{"status":"ok"}` when the database is reachable.
 
 Migrations never run by themselves. Run them before pushing code that needs them.
@@ -151,6 +151,17 @@ Migrations never run by themselves. Run them before pushing code that needs them
 5. Google Auth Platform → **Audience**: publish the app before other people use it.
 
 When you deploy, add the real domain to the origin in step 1 and its `/auth/callback` in step 3.
+
+### Telegram updates
+1. In Telegram, message **@BotFather**, send `/newbot` and put the token in `TELEGRAM_BOT_TOKEN`. Keep it secret: whoever has it controls the bot.
+2. Tell Telegram where the API is, once per address or new token:
+
+   ```bash
+   venv/bin/python -m scripts.telegram set-webhook https://<api>
+   venv/bin/python -m scripts.telegram check
+   ```
+
+On your own machine, make a second bot and run `venv/bin/python -m scripts.telegram poll` instead. Buttons in messages open the first address in `CORS_ORIGINS`, if it's https.
 
 ### Meta (WhatsApp Cloud API)
 1. Create an app at developers.facebook.com with the **Connect with customers through WhatsApp** use case, and a business portfolio.
@@ -180,6 +191,7 @@ When you deploy, add the real domain to the origin in step 1 and its `/auth/call
 9. Copy the project URL + publishable key (client) and the connection string, then run `alembic upgrade head` (see "Deploying").
 
 ## Notes
+- Telegram gets the same news as the bell, after it's saved and just before the response (`app/modules/telegram/outbox.py`). If Telegram is down, the update is only in the app. New notifications need a sentence in `telegram/wording.py` too.
 - New Meta businesses can message 250 people per 24 h. Some developers report that Meta refuses login templates (error 2388185) until the business is verified; Meta's docs don't say.
 - OTPs are never stored or logged. `whatsapp_message_logs` records only message ids and delivery status.
 - Requests are limited per address (`REQUESTS_PER_MINUTE`), counted in memory. On Vercel each running copy counts for itself, so the real limit is looser; add a firewall rate limit there too.

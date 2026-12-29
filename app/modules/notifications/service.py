@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.activity.service import display_name
 from app.modules.notifications.models import Notification
 from app.modules.notifications.schemas import NotificationItem, NotificationPage, UnreadCount
+from app.modules.telegram import outbox
 from app.modules.users.models import User
 from app.modules.workspaces.models import Workspace
 
@@ -24,20 +25,18 @@ def notify(
     **data: Any,
 ) -> None:
     """Tell people about something, in the caller's transaction. Never the person who did it."""
+    data = {"actor_name": display_name(actor), "workspace_name": workspace.name, **data}
     for user_id in set(to) - {None, actor.id}:
         db.add(
             Notification(
                 user_id=user_id,
                 workspace_id=workspace.id,
                 action=action,
-                data={
-                    "actor_name": display_name(actor),
-                    "workspace_name": workspace.name,
-                    **data,
-                },
+                data=data,
                 created_at=at,
             )
         )
+        outbox.queue(db, outbox.News(user_id, action, data))
 
 
 async def list_notifications(
